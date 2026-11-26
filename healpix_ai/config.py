@@ -1,0 +1,64 @@
+"""Run configuration (YAML), with defaults for every field."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import yaml
+
+
+@dataclass
+class Config:
+    data_root: str = "data/era5hp"
+    level: int = 5
+    state_vars: list = field(default_factory=lambda: ["sst"])
+    forcing_vars: list = field(default_factory=lambda: [
+        "t2m", "u10", "v10", "msl", "sshf", "slhf", "ssr", "str", "siconc"])
+    train_years: list = field(default_factory=lambda: [1979, 2010])
+    val_years: list = field(default_factory=lambda: [2011, 2017])
+    test_years: list = field(default_factory=lambda: [2018, 2025])
+    n_hist: int = 2
+    # model
+    widths: list = field(default_factory=lambda: [32, 64, 96, 128])
+    n_prop_blocks: int = 4
+    # deterministic training: rollout curriculum [[epoch, K], ...]
+    epochs: int = 30
+    rollout_schedule: list = field(default_factory=lambda: [[0, 1], [5, 2], [10, 4], [20, 6]])
+    batch_size: int = 8
+    lr: float = 3e-4
+    weight_decay: float = 1e-4
+    grad_clip: float = 1.0
+    num_workers: int = 4
+    amp: bool = True                       # bf16 autocast on CUDA
+    # diffusion
+    diff_widths: list = field(default_factory=lambda: [32, 64, 96, 128])
+    diff_epochs: int = 30
+    diff_lr: float = 2e-4
+    sigma_data: float = 0.5
+    sample_steps: int = 18
+    # evaluation
+    n_leads: int = 73                      # one year of pentads
+    eval_stride: int = 3
+    lim_eofs: int = 30
+    members: int = 0                       # > 0: diffusion ensemble in evaluation
+    out_dir: str = "runs/debug"
+    seed: int = 0
+
+    @classmethod
+    def load(cls, path) -> "Config":
+        d = yaml.safe_load(Path(path).read_text()) or {}
+        unknown = set(d) - set(cls.__dataclass_fields__)
+        if unknown:
+            raise ValueError(f"unknown config keys: {sorted(unknown)}")
+        return cls(**d)
+
+    def save(self, path):
+        Path(path).write_text(yaml.safe_dump(asdict(self), sort_keys=False))
+
+    def rollout_at(self, epoch: int) -> int:
+        k = 1
+        for e, r in self.rollout_schedule:
+            if epoch >= e:
+                k = r
+        return int(k)

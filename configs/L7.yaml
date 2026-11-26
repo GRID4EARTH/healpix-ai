@@ -1,0 +1,23 @@
+# Target run at nside = 128 (level 7, 196,608 cells, about 0.46 deg): hpc A100.
+data_root: data/era5hp
+level: 7
+state_vars: [sst]
+forcing_vars: [t2m, u10, v10, msl, sshf, slhf, ssr, str, siconc]
+train_years: [1979, 2010]
+val_years: [2011, 2017]
+test_years: [2018, 2025]
+n_hist: 2
+widths: [32, 64, 96, 128, 192]   # level 7 -> latent level 3 (768 cells x 192 channels)
+n_prop_blocks: 6
+epochs: 40
+rollout_schedule: [[0, 1], [5, 2], [10, 4], [20, 8], [30, 12]]
+batch_size: 8
+lr: 3.0e-4
+num_workers: 8
+amp: true
+diff_widths: [32, 64, 96, 128, 192]
+diff_epochs: 30
+n_leads: 73
+eval_stride: 3
+lim_eofs: 30
+out_dir: runs/L7

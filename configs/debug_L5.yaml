@@ -1,0 +1,23 @@
+# Debug run at nside = 32 (level 5, 12,288 cells, about 1.8 deg): garoupe (T4) or a CPU.
+data_root: data/era5hp
+level: 5
+state_vars: [sst]
+forcing_vars: [t2m, u10, v10, msl, sshf, slhf, ssr, str, siconc]
+train_years: [1979, 2010]
+val_years: [2011, 2017]
+test_years: [2018, 2025]
+n_hist: 2
+widths: [32, 64, 96]          # level 5 -> latent level 3 (768 cells x 96 channels)
+n_prop_blocks: 4
+epochs: 30
+rollout_schedule: [[0, 1], [5, 2], [10, 4], [20, 6]]
+batch_size: 16
+lr: 3.0e-4
+num_workers: 4
+amp: false                    # the T4 has no bf16
+diff_widths: [32, 64, 96]
+diff_epochs: 20
+n_leads: 73
+eval_stride: 3
+lim_eofs: 30
+out_dir: runs/debug_L5

@@ -1,0 +1,125 @@
+"""End-to-end checks on synthetic data at a low level (CPU, a minute or two)."""
+
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from healpix_ai import grid
+from healpix_ai.baselines import LIM
+from healpix_ai.config import Config
+from healpix_ai.data.calendar import harmonic_fit, pentad_of_days
+from healpix_ai.data.dataset import PentadData, RolloutDataset
+from healpix_ai.data.prepare import prepare
+from healpix_ai.data.synthetic import write_synthetic
+from healpix_ai.era5.regrid import ERA5_NLAT, ERA5_NLON, LatLonToHealpix
+from healpix_ai.models.diffusion import ResidualDiffusion
+from healpix_ai.models.forecaster import LatentForecaster, masked_mse
+
+LEVEL = 3
+
+
+def test_pentads():
+    assert pentad_of_days(2001).max() == 72 and np.bincount(pentad_of_days(2001)).tolist() == [5] * 73
+    c = np.bincount(pentad_of_days(2004))
+    assert c[11] == 6 and c.sum() == 366
+
+
+def test_harmonic_fit_exact():
+    a = 2 * np.pi * (np.arange(73) + 0.5) / 73
+    x = (1 + np.sin(a) + 0.3 * np.cos(2 * a))[:, None] * np.ones((1, 4))
+    x[5, 2] = np.nan
+    y = harmonic_fit(x, 3)
+    assert np.allclose(y[:, 0], x[:, 0], atol=1e-5) and np.isfinite(y[:, 2]).all()
+
+
+def test_regrid_constant_and_land():
+    op = LatLonToHealpix(4)
+    f = np.full((ERA5_NLAT, ERA5_NLON), 3.0, np.float32)
+    assert np.allclose(op(f), 3.0)
+    f[:, :720] = np.nan                       # western half "land"
+    out = op(f, ocean=True)
+    lon, _ = grid.lonlat(4)
+    east = np.mod(lon, 360) > 185
+    assert np.isfinite(out[east]).all() and np.allclose(out[east], 3.0)
+    assert np.isnan(out[np.mod(lon, 360) < 175]).all()
+
+
+def test_lim_recovers_ar1():
+    rng = np.random.default_rng(0)
+    T, n = 4000, 6
+    x = np.zeros((T, n))
+    for t in range(1, T):
+        x[t] = 0.8 * x[t - 1] + rng.standard_normal(n)
+    lim = LIM(n_eofs=n).fit(x, np.ones(T, bool))
+    assert np.allclose(lim.propagator(1), 0.8 * np.eye(n), atol=0.05)
+
+
+@pytest.fixture(scope="module")
+def dataset(tmp_path_factory):
+    root = tmp_path_factory.mktemp("synth")
+    write_synthetic(root, LEVEL, (2000, 2004))
+    prepare(root, root, LEVEL, (2000, 2004), (2000, 2002))
+    return root
+
+
+def test_prepare_outputs(dataset):
+    d = PentadData(dataset, LEVEL)
+    assert d.anom.shape == (73 * 5, 10, 12 * 4 ** LEVEL)
+    land = d.static[0] > 0.5
+    assert np.isnan(d.anom[:, 0][:, land]).all() and np.isfinite(d.anom[:, 1]).all()
+    tr = d.years_mask(2000, 2002)
+    assert abs(np.nanmean(d.anom[tr, 0])) < 0.05 * d.std[0]
+
+
+def test_forecaster_and_diffusion(dataset):
+    torch.manual_seed(0)
+    d = PentadData(dataset, LEVEL)
+    sv, fv = ["sst"], ["t2m", "u10", "siconc"]
+    ds = RolloutDataset(d, sv, fv, (2000, 2002), n_hist=2, rollout=3)
+    b = torch.utils.data.default_collate([ds[i] for i in range(4)])
+    land = torch.as_tensor(d.static[0])[None, None].expand(4, 1, -1)
+    m = LatentForecaster(LEVEL, 1, 3, n_hist=2, widths=(8, 16), n_prop_blocks=1)
+    pred = m(b["state"], b["forcing"], b["season"], land, rollout=3)
+    assert pred.shape == (4, 3, 1, 12 * 4 ** LEVEL)
+    assert torch.isnan(pred[:, :, 0, d.static[0] > 0.5]).all()
+    assert torch.isfinite(pred[:, :, 0, d.static[0] < 0.5]).all()
+    loss = masked_mse(pred, b["state"][:, 2:5])
+    loss.backward()
+    assert all(p.grad is not None for p in m.parameters() if p.requires_grad)
+
+    diff = ResidualDiffusion(LEVEL, 1, 3, widths=(8, 16))
+    x_hat = pred[:, 0].detach()
+    ctx = diff.context(x_hat, b["state"][:, 1], b["forcing"][:, 2], land, b["season"][:, 2])
+    dl = diff.loss(b["state"][:, 2] - x_hat, ctx)
+    dl.backward()
+    r = diff.sample(ctx, n_steps=4)
+    assert r.shape == x_hat.shape and torch.isfinite(r).all()
+
+    def residual_fn(xh, k, c):
+        cc = diff.context(xh, c["hist"][:, -1], c["forcing"], c["static"], c["season"])
+        return diff.sample(cc, n_steps=3)
+
+    with torch.no_grad():
+        ens = m(b["state"], b["forcing"], b["season"], land, rollout=3, mode="reencode",
+                residual_fn=residual_fn)
+    assert ens.shape == pred.shape
+
+
+def test_train_and_evaluate(dataset, tmp_path):
+    from healpix_ai.evaluate import evaluate
+    from healpix_ai.train import train_forecaster
+
+    cfg = Config(data_root=str(dataset), level=LEVEL, forcing_vars=["t2m", "u10", "siconc"],
+                 train_years=[2000, 2002], val_years=[2003, 2003], test_years=[2004, 2004],
+                 widths=[8, 16], n_prop_blocks=1, epochs=2, rollout_schedule=[[0, 1], [1, 2]],
+                 batch_size=4, num_workers=0, n_leads=6, eval_stride=10, lim_eofs=5,
+                 out_dir=str(tmp_path))
+    d = PentadData(dataset, LEVEL)
+    train_forecaster(cfg, d, tmp_path, torch.device("cpu"))
+    log = [json.loads(line) for line in (tmp_path / "train_forecaster.jsonl").read_text().splitlines()]
+    assert len(log) == 2 and np.isfinite(log[-1]["val"])
+    res, _ = evaluate(cfg, (2004, 2004))
+    assert set(res["methods"]) == {"persistence", "damped_persistence", "lim", "network"}
+    assert all(np.isfinite(res["methods"]["persistence"]["rmse"]))

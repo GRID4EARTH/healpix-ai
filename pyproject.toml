@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "healpix-ai"
+version = "0.0.1"
+description = "Deep learning on HEALPix with healpix-analyse: ERA5 SST forecasting with latent dynamics and diffusion"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Jean-Marc Delouis" }]
+dependencies = [
+  "numpy",
+  "torch>=2.0",
+  "healpix-geo>=0.5",
+  "healpix-analyse",
+  "pyyaml",
+]
+
+[project.optional-dependencies]
+era5 = ["requests", "numcodecs"]
+test = ["pytest"]
+
+[project.scripts]
+hai-era5 = "healpix_ai.era5.fetch:main"
+hai-prepare = "healpix_ai.data.prepare:main"
+hai-train = "healpix_ai.train:main"
+hai-evaluate = "healpix_ai.evaluate:main"
+
+[tool.setuptools.packages.find]
+include = ["healpix_ai", "healpix_ai.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

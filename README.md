@@ -47,7 +47,8 @@ forcing t+1 ──────────── forcing encoder ┘            
 ```bash
 pip install -e ".[era5,test]"          # with healpix-analyse >= main 6d592e0
 
-# 1. ERA5 daily means on HEALPix (one year per job; ~2 h per year, ~3.5 GB per year at levels 7+5)
+# 1. ERA5 daily means on HEALPix (one year per job; ~3.5 s per day from a WSL laptop,
+#    i.e. ~20 min per year; ~3 GB per year at levels 7+5)
 python -m healpix_ai.era5.fetch --out data/era5hp --year 1990 --levels 7 5
 
 # 2. pentads, climatology, anomalies

@@ -8,7 +8,12 @@ val_years: [2011, 2017]
 test_years: [2018, 2025]
 n_hist: 2
 widths: [32, 64, 96, 128, 192]   # level 7 -> latent level 3 (768 cells x 192 channels)
-n_prop_blocks: 6
+n_prop_blocks: 6                 # ResBlock / attention alternated, 3 of each
+prop_attention: true
+attn_heads: 8
+attn_window_level: 3
+latent_weight: 0.1
+recon_weight: 0.1
 epochs: 40
 rollout_schedule: [[0, 1], [5, 2], [10, 4], [20, 8], [30, 12]]
 batch_size: 8

@@ -22,6 +22,11 @@ class Config:
     # model
     widths: list = field(default_factory=lambda: [32, 64, 96, 128])
     n_prop_blocks: int = 4
+    prop_attention: bool = True            # alternate ResBlock / HealPixWindowAttention in the propagator
+    attn_heads: int = 4
+    attn_window_level: int = 3             # windows of 4**3 latent cells: one HEALPix base cell + halo
+    latent_weight: float = 0.1             # ||z_{t+k} - E(x_{t+k})||^2 / ||E(x_{t+k})||^2
+    recon_weight: float = 0.1              # ||D(E(x_{t+k})) - x_{t+k}||^2 (ocean cells)
     # deterministic training: rollout curriculum [[epoch, K], ...]
     epochs: int = 30
     rollout_schedule: list = field(default_factory=lambda: [[0, 1], [5, 2], [10, 4], [20, 6]])

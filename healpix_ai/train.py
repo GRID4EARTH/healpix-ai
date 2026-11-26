@@ -26,7 +26,7 @@ from torch.utils.data import DataLoader
 from .config import Config
 from .data.dataset import PentadData, RolloutDataset
 from .models.diffusion import ResidualDiffusion
-from .models.forecaster import LatentForecaster, masked_mse
+from .models.forecaster import LatentForecaster, latent_consistency, masked_mse
 
 
 def device_of():
@@ -36,7 +36,27 @@ def device_of():
 def build_forecaster(cfg: Config, dev) -> LatentForecaster:
     return LatentForecaster(cfg.level, len(cfg.state_vars), len(cfg.forcing_vars), cfg.n_hist,
                             widths=tuple(cfg.widths), n_prop_blocks=cfg.n_prop_blocks,
-                            device=dev).to(dev)
+                            prop_attention=cfg.prop_attention, attn_heads=cfg.attn_heads,
+                            attn_window_level=cfg.attn_window_level, device=dev).to(dev)
+
+
+def forecaster_losses(model, b, static, cfg, K):
+    """State MSE of a K-step latent rollout, latent consistency, autoencoder reconstruction."""
+    h = cfg.n_hist
+    target = b["state"][:, h:h + K]
+    pred, zs = model(b["state"], b["forcing"], b["season"], static, rollout=K, return_latents=True)
+    losses = {"state": masked_mse(pred.float(), target)}
+    if cfg.latent_weight or cfg.recon_weight:
+        z_true = model.target_latents(b["state"], b["forcing"], b["season"], static, K)
+        if cfg.latent_weight:
+            losses["latent"] = latent_consistency(zs.float(), z_true.float())
+        if cfg.recon_weight:
+            B = z_true.shape[0]
+            rec = model.decode(z_true.flatten(0, 1)).unflatten(0, (B, K))
+            losses["recon"] = masked_mse(rec.float(), target)
+    total = losses["state"] + cfg.latent_weight * losses.get("latent", 0.0) \
+        + cfg.recon_weight * losses.get("recon", 0.0)
+    return total, losses
 
 
 def build_diffusion(cfg: Config, dev) -> ResidualDiffusion:
@@ -92,22 +112,26 @@ def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True)
         dl = DataLoader(tr, cfg.batch_size, shuffle=True, num_workers=cfg.num_workers,
                         drop_last=True, pin_memory=dev.type == "cuda", persistent_workers=False)
         model.train()
-        t0, losses = time.time(), []
+        t0, losses, parts = time.time(), [], {}
         for batch in dl:
             b = to_dev(batch, dev)
             cosine(opt, step, total, cfg.lr)
             with autocast(cfg, dev):
-                pred = model(b["state"], b["forcing"], b["season"],
-                             static_tensor(data, b["state"].shape[0], dev), rollout=K)
-            loss = masked_mse(pred.float(), b["state"][:, cfg.n_hist:cfg.n_hist + K])
+                loss, comp = forecaster_losses(model, b, static_tensor(data, b["state"].shape[0], dev),
+                                               cfg, K)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
             opt.step()
             losses.append(loss.item())
+            for k, v in comp.items():
+                parts.setdefault(k, []).append(float(v.detach()))
             step += 1
         val = evaluate_loss(model, va, data, cfg, dev, K)
+        decay = torch.exp(-torch.nn.functional.softplus(model.gamma.detach())).squeeze()
         rec = dict(epoch=epoch, rollout=K, train=float(np.mean(losses)), val=val,
+                   **{f"train_{k}": float(np.mean(v)) for k, v in parts.items()},
+                   decay_min=float(decay.min()), decay_median=float(decay.median()),
                    lr=opt.param_groups[0]["lr"], seconds=time.time() - t0)
         print(json.dumps(rec), flush=True)
         log.write(json.dumps(rec) + "\n")

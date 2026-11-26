@@ -80,8 +80,12 @@ def test_forecaster_and_diffusion(dataset):
     ds = RolloutDataset(d, sv, fv, (2000, 2002), n_hist=2, rollout=3)
     b = torch.utils.data.default_collate([ds[i] for i in range(4)])
     land = torch.as_tensor(d.static[0])[None, None].expand(4, 1, -1)
-    m = LatentForecaster(LEVEL, 1, 3, n_hist=2, widths=(8, 16), n_prop_blocks=1)
-    pred = m(b["state"], b["forcing"], b["season"], land, rollout=3)
+    m = LatentForecaster(LEVEL, 1, 3, n_hist=2, widths=(8, 16), n_prop_blocks=2)
+    assert type(m.prop[1]).__name__ == "AttnBlock"
+    pred, zs = m(b["state"], b["forcing"], b["season"], land, rollout=3, return_latents=True)
+    z_true = m.target_latents(b["state"], b["forcing"], b["season"], land, 3)
+    assert zs.shape == z_true.shape == (4, 3, 16, 12 * 4 ** (LEVEL - 1))
+    assert torch.isfinite(z_true).all()
     assert pred.shape == (4, 3, 1, 12 * 4 ** LEVEL)
     assert torch.isnan(pred[:, :, 0, d.static[0] > 0.5]).all()
     assert torch.isfinite(pred[:, :, 0, d.static[0] < 0.5]).all()
@@ -113,13 +117,15 @@ def test_train_and_evaluate(dataset, tmp_path):
 
     cfg = Config(data_root=str(dataset), level=LEVEL, forcing_vars=["t2m", "u10", "siconc"],
                  train_years=[2000, 2002], val_years=[2003, 2003], test_years=[2004, 2004],
-                 widths=[8, 16], n_prop_blocks=1, epochs=2, rollout_schedule=[[0, 1], [1, 2]],
+                 widths=[8, 16], n_prop_blocks=2, epochs=2, rollout_schedule=[[0, 1], [1, 2]],
                  batch_size=4, num_workers=0, n_leads=6, eval_stride=10, lim_eofs=5,
                  out_dir=str(tmp_path))
     d = PentadData(dataset, LEVEL)
     train_forecaster(cfg, d, tmp_path, torch.device("cpu"))
     log = [json.loads(line) for line in (tmp_path / "train_forecaster.jsonl").read_text().splitlines()]
     assert len(log) == 2 and np.isfinite(log[-1]["val"])
+    assert all(np.isfinite(log[-1][k]) for k in ("train_state", "train_latent", "train_recon"))
+    assert 0 < log[-1]["decay_min"] <= log[-1]["decay_median"] < 1
     res, _ = evaluate(cfg, (2004, 2004))
     assert set(res["methods"]) == {"persistence", "damped_persistence", "lim", "network"}
     assert all(np.isfinite(res["methods"]["persistence"]["rmse"]))

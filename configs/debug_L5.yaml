@@ -8,7 +8,12 @@ val_years: [2011, 2017]
 test_years: [2018, 2025]
 n_hist: 2
 widths: [32, 64, 96]          # level 5 -> latent level 3 (768 cells x 96 channels)
-n_prop_blocks: 4
+n_prop_blocks: 4              # ResBlock, attention, ResBlock, attention
+prop_attention: true
+attn_heads: 4
+attn_window_level: 3          # one HEALPix base cell (+ halo) per window at the latent level 3
+latent_weight: 0.1            # latent consistency
+recon_weight: 0.1             # autoencoder reconstruction
 epochs: 30
 rollout_schedule: [[0, 1], [5, 2], [10, 4], [20, 6]]
 batch_size: 16

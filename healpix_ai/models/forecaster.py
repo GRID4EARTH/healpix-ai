@@ -14,8 +14,15 @@ input pentads:
   the latent level the same way;
 * the **propagator** advances the latent field one pentad,
   z_{t+1} = exp(-softplus(gamma)) * z_t + P(z_t, e_{t+1}); the per-channel
-  decay ``gamma`` is a learned dissipation that keeps long rollouts bounded;
+  decay ``gamma`` is a learned dissipation that keeps long rollouts bounded.
+  P alternates local residual blocks (3x3 gauge convolutions) and window
+  attention blocks (``HealPixWindowAttention``, basin-scale reach);
 * the **decoder** maps z_{t+1} back to the state at ``level``.
+
+Training losses (see :mod:`healpix_ai.train`): the masked MSE of the decoded
+states, plus a latent consistency term ||z_{t+k} - E(true x_{t+k})||^2 (the
+propagated latent must stay the encoding of the true state) and the
+autoencoder reconstruction ||D(E(true x_{t+k})) - x_{t+k}||^2.
 
 Rollout modes:
 
@@ -31,7 +38,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from .blocks import ConvNormAct, Down, PositionalEncoding, ResBlock, Up
+from .blocks import AttnBlock, ConvNormAct, Down, PositionalEncoding, ResBlock, Up
 
 
 class _Encoder(nn.Module):
@@ -74,7 +81,8 @@ class _Decoder(nn.Module):
 class LatentForecaster(nn.Module):
     def __init__(self, level: int, n_state: int, n_forcing: int, n_hist: int = 2,
                  widths=(32, 64, 96, 128), n_prop_blocks: int = 4, n_season: int = 4,
-                 n_static: int = 1, pe_frequencies: int = 2, device=None):
+                 n_static: int = 1, pe_frequencies: int = 2, prop_attention: bool = True,
+                 attn_heads: int = 4, attn_window_level: int | None = None, device=None):
         super().__init__()
         self.level, self.n_state, self.n_forcing, self.n_hist = level, n_state, n_forcing, n_hist
         self.latent_level = level - (len(widths) - 1)
@@ -87,8 +95,14 @@ class LatentForecaster(nn.Module):
         self.forcing_encoder = _Encoder(level, n_forcing + ctx, widths, "centre", device)
         cz = widths[-1]
         self.prop_in = nn.Conv1d(2 * cz + self.pe_lat.channels, cz, 1)
-        self.prop = nn.ModuleList([ResBlock(self.latent_level, cz, device=device)
-                                   for _ in range(n_prop_blocks)])
+        # local (ResBlock) and, if enabled, basin-scale (window attention) blocks, alternated
+        blocks = []
+        for i in range(n_prop_blocks):
+            if prop_attention and i % 2 == 1 and self.latent_level >= 1:
+                blocks.append(AttnBlock(self.latent_level, cz, attn_heads, attn_window_level, device=device))
+            else:
+                blocks.append(ResBlock(self.latent_level, cz, device=device))
+        self.prop = nn.ModuleList(blocks)
         self.prop_out = nn.Conv1d(cz, cz, 1)
         nn.init.zeros_(self.prop_out.weight)
         nn.init.zeros_(self.prop_out.bias)
@@ -123,10 +137,22 @@ class LatentForecaster(nn.Module):
         return self.decoder(z)
 
     # ---- rollout ------------------------------------------------------
+    def target_latents(self, state, forcing, season, static, rollout: int):
+        """Encodings of the true states, z*_{t+k} = E(x_{t+k-n_hist+1..t+k}, f_{t+k}), k = 1..rollout.
+
+        Targets of the latent consistency loss: the propagated z_{t+k} should be
+        the encoding of the true state, so that a long rollout stays on the set
+        of latents the encoder produces.  -> [B, rollout, Cz, Nz]
+        """
+        h = self.n_hist
+        return torch.stack([self.encode(state[:, k:k + h], forcing[:, h - 1 + k], static,
+                                        season[:, h - 1 + k]) for k in range(1, rollout + 1)], dim=1)
+
     def forward(self, state, forcing, season, static, rollout: int, mode: str = "latent",
-                residual_fn=None):
+                residual_fn=None, return_latents: bool = False):
         """state [B, n_hist+K', S, N], forcing [B, n_hist+K, F, N], season [B, n_hist+K, 4],
-        static [B, n_static, N] -> predictions [B, rollout, S, N].
+        static [B, n_static, N] -> predictions [B, rollout, S, N]
+        (and the propagated latents [B, rollout, Cz, Nz] with ``return_latents``).
 
         Only the first ``n_hist`` pentads of ``state`` are read.  ``residual_fn(pred, k, ctx)``
         (mode "reencode") may add a sampled residual to each step before it is fed back.
@@ -135,10 +161,11 @@ class LatentForecaster(nn.Module):
         hist = state[:, :h]
         land = torch.isnan(hist[:, -1:])            # [B, 1, S, N]: keep land NaN in the outputs
         z = self.encode(hist, forcing[:, h - 1], static, season[:, h - 1])
-        outs = []
+        outs, zs = [], []
         for k in range(rollout):
             e = self.encode_forcing(forcing[:, h + k], static, season[:, h + k])
             z = self.propagate(z, e)
+            zs.append(z)
             pred = self.decode(z)                    # [B, S, N]
             if residual_fn is not None:
                 pred = pred + residual_fn(pred, k, dict(hist=hist, forcing=forcing[:, h + k],
@@ -149,7 +176,14 @@ class LatentForecaster(nn.Module):
                 hist = torch.cat([hist[:, 1:], nxt], dim=1)
                 z = self.encode(hist, forcing[:, h + k], static, season[:, h + k])
         out = torch.stack(outs, dim=1)
-        return out.masked_fill(land.expand_as(out), float("nan"))
+        out = out.masked_fill(land.expand_as(out), float("nan"))
+        return (out, torch.stack(zs, dim=1)) if return_latents else out
+
+
+def latent_consistency(z_pred, z_true):
+    """Mean square distance between propagated and encoded latents, relative to the
+    mean square of the encodings (so that shrinking every latent does not lower it)."""
+    return ((z_pred - z_true) ** 2).mean() / (z_true ** 2).mean().clamp_min(1e-6)
 
 
 def masked_mse(pred, target):

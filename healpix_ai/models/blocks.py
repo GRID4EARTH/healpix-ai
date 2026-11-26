@@ -17,6 +17,8 @@ from healpix_analyse import (
     HealPixConv,
     HealPixConvTranspose,
     HealPixGroupNorm,
+    HealPixLayerNorm,
+    HealPixWindowAttention,
     healpix_positional_encoding,
 )
 
@@ -64,6 +66,33 @@ class ResBlock(nn.Module):
 
     def forward(self, x, cond=None):
         return x + self.b(self.a(x, cond), cond)
+
+
+class AttnBlock(nn.Module):
+    """Pre-norm transformer block: windowed self-attention, then a 1x1 MLP.
+
+    ``HealPixWindowAttention`` with its default ``shift="coarse_centred"``:
+    the queries of a window are the ``4**window_level`` descendants of one
+    cell of level ``level - window_level`` and the keys add a halo from the
+    neighbouring blocks, so the reach grows at every layer.  At the latent
+    level 3 with ``window_level=3`` a window is one of the 12 HEALPix base
+    cells (about 58 deg across) plus its halo: two layers link the whole
+    ocean basin, the scale of the ENSO teleconnections.
+    """
+
+    def __init__(self, level, c, num_heads=4, window_level=None, mlp_ratio=2, device=None):
+        super().__init__()
+        wl = level if window_level is None else min(int(window_level), level)
+        self.norm1 = HealPixLayerNorm(c, device=device)
+        self.attn = HealPixWindowAttention(level, c, num_heads, wl, device=device)
+        self.norm2 = HealPixLayerNorm(c, device=device)
+        self.mlp = nn.Sequential(nn.Conv1d(c, mlp_ratio * c, 1), nn.GELU(), nn.Conv1d(mlp_ratio * c, c, 1))
+        nn.init.zeros_(self.mlp[-1].weight)
+        nn.init.zeros_(self.mlp[-1].bias)
+
+    def forward(self, x, cond=None):
+        x = x + self.attn(self.norm1(x))
+        return x + self.mlp(self.norm2(x))
 
 
 class Down(nn.Module):

@@ -14,11 +14,10 @@
 set -euo pipefail
 : "${HAI_ENV:?}" "${HAI_SRC:?}"
 CONFIG=$1; STAGE=${2:-forecaster}
-source "$HAI_ENV/bin/activate"
 export PYTHONPATH="$HAI_SRC:${PYTHONPATH:-}"
 nvidia-smi -L
 if [ "$STAGE" = evaluate ]; then
-  python -m healpix_ai.evaluate "$CONFIG"
+  "$HAI_ENV/bin/python" -m healpix_ai.evaluate "$CONFIG"
 else
-  python -m healpix_ai.train "$CONFIG" --stage "$STAGE"
+  "$HAI_ENV/bin/python" -m healpix_ai.train "$CONFIG" --stage "$STAGE"
 fi

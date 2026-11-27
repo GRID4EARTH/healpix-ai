@@ -106,7 +106,11 @@ def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True)
     model = build_forecaster(cfg, dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     tr = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.train_years, cfg.n_hist, 1, forcing_mode=cfg.forcing_mode)
-    va = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.val_years, cfg.n_hist, 1, stride=4, forcing_mode=cfg.forcing_mode)
+    # validation at ONE horizon for every epoch, the longest rollout of the curriculum:
+    # comparing losses of different rollout lengths would always select the first, 1-step epochs
+    k_val = cfg.val_rollout or max(r for _, r in cfg.rollout_schedule)
+    va = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.val_years, cfg.n_hist, k_val,
+                        stride=4, forcing_mode=cfg.forcing_mode)
     start, best, step = 0, float("inf"), 0
     last = out / "forecaster_last.pt"
     if resume and last.exists():
@@ -120,7 +124,6 @@ def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True)
     for epoch in range(start, cfg.epochs):
         K = cfg.rollout_at(epoch)
         tr.set_rollout(K) if K > tr.rollout else None
-        va.set_rollout(K) if K > va.rollout else None
         dl = DataLoader(tr, cfg.batch_size, shuffle=True, num_workers=cfg.num_workers,
                         drop_last=True, pin_memory=dev.type == "cuda", persistent_workers=False)
         model.train()
@@ -139,9 +142,9 @@ def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True)
             for k, v in comp.items():
                 parts.setdefault(k, []).append(float(v.detach()))
             step += 1
-        val = evaluate_loss(model, va, data, cfg, dev, K)
+        val = evaluate_loss(model, va, data, cfg, dev, k_val)
         decay = torch.exp(-torch.nn.functional.softplus(model.gamma.detach())).squeeze()
-        rec = dict(epoch=epoch, rollout=K, train=float(np.mean(losses)), val=val,
+        rec = dict(epoch=epoch, rollout=K, train=float(np.mean(losses)), val=val, val_rollout=k_val,
                    operator=cfg.operator, params=n_params(model),
                    **{f"train_{k}": float(np.mean(v)) for k, v in parts.items()},
                    decay_min=float(decay.min()), decay_median=float(decay.median()),

@@ -38,6 +38,7 @@ class Config:
     # deterministic training: rollout curriculum [[epoch, K], ...]
     epochs: int = 30
     rollout_schedule: list = field(default_factory=lambda: [[0, 1], [5, 2], [10, 4], [20, 6]])
+    val_rollout: int = 0                   # validation horizon (pentads); 0 = longest rollout of the schedule
     batch_size: int = 8
     lr: float = 3e-4
     weight_decay: float = 1e-4

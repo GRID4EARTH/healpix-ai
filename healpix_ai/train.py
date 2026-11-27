@@ -33,7 +33,17 @@ def device_of():
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+def n_params(model) -> int:
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
 def build_forecaster(cfg: Config, dev) -> LatentForecaster:
+    if cfg.operator != "healpix-ai":
+        from .models.operator_forecaster import OperatorForecaster
+        return OperatorForecaster(cfg.level, len(cfg.state_vars), len(cfg.forcing_vars), cfg.n_hist,
+                                  widths=tuple(cfg.widths), n_prop_blocks=cfg.n_prop_blocks,
+                                  operator=cfg.operator, small_scale_skip=cfg.small_scale_skip,
+                                  dropout=cfg.dropout, device=dev).to(dev)
     return LatentForecaster(cfg.level, len(cfg.state_vars), len(cfg.forcing_vars), cfg.n_hist,
                             widths=tuple(cfg.widths), n_prop_blocks=cfg.n_prop_blocks,
                             prop_attention=cfg.prop_attention, attn_heads=cfg.attn_heads,
@@ -132,6 +142,7 @@ def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True)
         val = evaluate_loss(model, va, data, cfg, dev, K)
         decay = torch.exp(-torch.nn.functional.softplus(model.gamma.detach())).squeeze()
         rec = dict(epoch=epoch, rollout=K, train=float(np.mean(losses)), val=val,
+                   operator=cfg.operator, params=n_params(model),
                    **{f"train_{k}": float(np.mean(v)) for k, v in parts.items()},
                    decay_min=float(decay.min()), decay_median=float(decay.median()),
                    **({"skip_decay_median": float(model.small_decay().detach().median())}

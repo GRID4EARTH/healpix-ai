@@ -25,6 +25,9 @@ class Config:
     # model
     widths: list = field(default_factory=lambda: [32, 64, 96, 128])
     n_prop_blocks: int = 4
+    # "healpix-ai": LatentForecaster (gauge conv, learned resampling, window attention);
+    # "gauge" | "gcn" | "gat" | "flat": OperatorForecaster, same model with that spatial operator
+    operator: str = "healpix-ai"
     prop_attention: bool = True            # alternate ResBlock / HealPixWindowAttention in the propagator
     attn_heads: int = 4
     attn_window_level: int = 3             # windows of 4**3 latent cells: one HEALPix base cell + halo

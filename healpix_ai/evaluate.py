@@ -160,7 +160,9 @@ def evaluate(cfg: Config, years, members: int = 0, max_starts: int | None = None
     res = {"years": list(years), "level": cfg.level, "n_starts": int(len(starts)),
            "forcing_mode": cfg.forcing_mode, "detrend": bool(data.stats.get("detrend", False)),
            "lead_pentads": list(range(1, L + 1)), "lim_explained_variance": float(lim.explained),
-           "lim_unstable": lim.unstable,
+           "lim_unstable": lim.unstable, "operator": cfg.operator, "widths": list(cfg.widths),
+           "params": (sum(p.numel() for p in net.parameters() if p.requires_grad)
+                      if net is not None else None),
            "methods": {m: a.result() for m, a in methods.items()}}
     if diff is not None:
         res["ensemble"] = {"members": members,

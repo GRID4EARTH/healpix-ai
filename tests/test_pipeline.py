@@ -145,6 +145,30 @@ def test_forecaster_and_diffusion(dataset):
     assert ens.shape == pred.shape
 
 
+@pytest.mark.parametrize("operator", ["gauge", "gcn", "gat", "flat"])
+def test_operator_families(dataset, operator):
+    from healpix_ai.models.operator_forecaster import OperatorForecaster
+    from healpix_ai.models.ops import GridToHealpix, HealpixToGrid
+    torch.manual_seed(0)
+    d = PentadData(dataset, LEVEL)
+    ds = RolloutDataset(d, ["sst"], ["t2m", "u10"], (2000, 2002), n_hist=2, rollout=2)
+    b = torch.utils.data.default_collate([ds[i] for i in range(2)])
+    land = torch.as_tensor(d.static[0])[None, None].expand(2, 1, -1)
+    m = OperatorForecaster(LEVEL, 1, 2, widths=(8, 16), n_prop_blocks=1, operator=operator)
+    pred, zs = m(b["state"], b["forcing"], b["season"], land, rollout=2, return_latents=True)
+    assert pred.shape == (2, 2, 1, 12 * 4 ** LEVEL)
+    assert torch.isfinite(pred[..., d.static[0] < 0.5]).all()
+    zt = m.target_latents(b["state"], b["forcing"], b["season"], land, 2)
+    assert zs.shape == zt.shape
+    masked_mse(pred, b["state"][:, 2:4]).backward()
+    assert all(p.grad is not None for p in m.parameters() if p.requires_grad)
+    if operator == "flat":   # the projection pair keeps a smooth field
+        lon, lat = grid.lonlat(LEVEL)
+        f = torch.as_tensor(np.cos(np.deg2rad(lat)) * np.sin(np.deg2rad(lon)), dtype=torch.float32)
+        back = GridToHealpix(LEVEL)(HealpixToGrid(LEVEL)(f[None, None]))[0, 0]
+        assert (back - f).abs().max() < 0.25
+
+
 def test_train_and_evaluate(dataset, tmp_path):
     from healpix_ai.evaluate import evaluate
     from healpix_ai.train import train_forecaster

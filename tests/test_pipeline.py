@@ -46,6 +46,16 @@ def test_regrid_constant_and_land():
     assert np.isnan(out[np.mod(lon, 360) < 175]).all()
 
 
+def test_linear_trend():
+    from healpix_ai.data.prepare import linear_trend
+    t = 1979 + np.arange(400) / 73
+    a = np.stack([0.3 + 0.02 * (t - 1990), np.full_like(t, np.nan), -0.01 * (t - 1990)], axis=1)
+    a[::7, 0] = np.nan
+    off, slope = linear_trend(t, a, 1990.0)
+    assert np.allclose(slope[[0, 2]], [0.02, -0.01]) and np.allclose(off[[0, 2]], [0.3, 0.0], atol=1e-6)
+    assert np.isnan(off[1]) and np.isnan(slope[1])
+
+
 def test_lim_recovers_ar1():
     rng = np.random.default_rng(0)
     T, n = 4000, 6
@@ -71,6 +81,11 @@ def test_prepare_outputs(dataset):
     assert np.isnan(d.anom[:, 0][:, land]).all() and np.isfinite(d.anom[:, 1]).all()
     tr = d.years_mask(2000, 2002)
     assert abs(np.nanmean(d.anom[tr, 0])) < 0.05 * d.std[0]
+    assert d.stats["detrend"] and (dataset / f"L{LEVEL}" / "trend.npy").exists()
+    # reusing the pentads gives the same anomalies
+    a0 = np.array(d.anom[:, 1])
+    prepare(dataset, dataset, LEVEL, (2000, 2004), (2000, 2002), reuse_pentads=True)
+    assert np.allclose(np.load(dataset / f"L{LEVEL}" / "anomalies.npy")[:, 1], a0)
 
 
 def test_forecaster_and_diffusion(dataset):

@@ -14,6 +14,6 @@ set -euo pipefail
 export PYTHONPATH="$HAI_SRC:${PYTHONPATH:-}"
 for L in ${HAI_LEVELS:-5 7}; do
   "$HAI_ENV/bin/python" -m healpix_ai.data.prepare --raw "$HAI_DATA" --level "$L" \
-      --years 1979 2025 --train 1979 2010
+      --years 1979 2025 --train 1979 2010 ${HAI_PREP_ARGS:-}
 done
 df -h "$HAI_DATA" | tail -1

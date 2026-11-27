@@ -19,6 +19,9 @@ class Config:
     val_years: list = field(default_factory=lambda: [2011, 2017])
     test_years: list = field(default_factory=lambda: [2018, 2025])
     n_hist: int = 2
+    # "climatology": forcing anomalies after the start pentad are zero (a true forecast);
+    # "prescribed": ERA5 forcing at every step (known atmosphere; t2m and fluxes reveal the SST)
+    forcing_mode: str = "climatology"
     # model
     widths: list = field(default_factory=lambda: [32, 64, 96, 128])
     n_prop_blocks: int = 4

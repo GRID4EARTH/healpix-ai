@@ -93,8 +93,8 @@ def save(path, **obj):
 def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True):
     model = build_forecaster(cfg, dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
-    tr = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.train_years, cfg.n_hist, 1)
-    va = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.val_years, cfg.n_hist, 1, stride=4)
+    tr = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.train_years, cfg.n_hist, 1, forcing_mode=cfg.forcing_mode)
+    va = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.val_years, cfg.n_hist, 1, stride=4, forcing_mode=cfg.forcing_mode)
     start, best, step = 0, float("inf"), 0
     last = out / "forecaster_last.pt"
     if resume and last.exists():
@@ -164,7 +164,7 @@ def train_diffusion(cfg: Config, data: PentadData, out: Path, dev, resume=True):
     fc.eval().requires_grad_(False)
     model = build_diffusion(cfg, dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.diff_lr, weight_decay=cfg.weight_decay)
-    tr = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.train_years, cfg.n_hist, 1)
+    tr = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.train_years, cfg.n_hist, 1, forcing_mode=cfg.forcing_mode)
     start, step = 0, 0
     last = out / "diffusion_last.pt"
     if resume and last.exists():

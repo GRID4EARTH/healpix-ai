@@ -5,8 +5,11 @@ A sample starting at pentad ``t`` holds
 * ``state``   [n_hist + K, S, N]  state anomalies t-n_hist+1 .. t+K (NaN over land
   for the ocean variables): the first ``n_hist`` are inputs, the last ``K``
   the targets of a K-step rollout;
-* ``forcing`` [n_hist + K, F, N]  forcing anomalies over the same pentads (the
-  forcing of pentad t+k is known when stepping t+k-1 -> t+k: prescribed ERA5);
+* ``forcing`` [n_hist + K, F, N]  forcing anomalies over the same pentads.  With
+  ``forcing_mode="prescribed"`` the forcing of pentad t+k is the ERA5 one (the
+  ocean answers a known atmosphere: not a forecast, t2m and the fluxes reveal
+  the SST); with ``"climatology"`` every forcing anomaly after pentad t is zero
+  (the atmosphere is known only up to the start: a true forecast);
 * ``season``  [n_hist + K, 4]     sin/cos of the pentad of year;
 * ``t0``      index of pentad t.
 
@@ -24,6 +27,17 @@ import torch
 from torch.utils.data import Dataset
 
 from .calendar import seasonal_features
+
+
+FORCING_MODES = ("climatology", "prescribed")
+
+
+def apply_forcing_mode(forcing: np.ndarray, n_hist: int, mode: str) -> np.ndarray:
+    """forcing [W, F, N] over pentads t-n_hist+1 .. t+K: zero after t in climatology mode."""
+    if mode == "climatology":
+        forcing = np.array(forcing, copy=True)
+        forcing[n_hist:] = 0.0
+    return forcing
 
 
 class PentadData:
@@ -51,7 +65,10 @@ class PentadData:
 
 class RolloutDataset(Dataset):
     def __init__(self, data: PentadData, state_vars, forcing_vars, years, n_hist: int = 2,
-                 rollout: int = 1, stride: int = 1):
+                 rollout: int = 1, stride: int = 1, forcing_mode: str = "climatology"):
+        if forcing_mode not in FORCING_MODES:
+            raise ValueError(f"forcing_mode must be one of {FORCING_MODES}")
+        self.forcing_mode = forcing_mode
         self.d = data
         self.si = data.index(state_vars)
         self.fi = data.index(forcing_vars)
@@ -78,7 +95,8 @@ class RolloutDataset(Dataset):
         sl = slice(t - self.n_hist + 1, t + self.rollout + 1)
         block = np.asarray(self.d.anom[sl])                          # [W, V, N]
         state = block[:, self.si] / self.d.std[self.si, None]
-        forcing = block[:, self.fi] / self.d.std[self.fi, None]
+        forcing = apply_forcing_mode(block[:, self.fi] / self.d.std[self.fi, None],
+                                     self.n_hist, self.forcing_mode)
         return {
             "state": torch.from_numpy(np.ascontiguousarray(state, dtype=np.float32)),
             "forcing": torch.from_numpy(np.nan_to_num(forcing).astype(np.float32)),

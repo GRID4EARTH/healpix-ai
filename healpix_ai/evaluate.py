@@ -24,7 +24,7 @@ import torch
 from . import grid
 from .baselines import LIM
 from .config import Config
-from .data.dataset import PentadData
+from .data.dataset import PentadData, apply_forcing_mode
 from .data.calendar import seasonal_features
 from .metrics import acc
 
@@ -123,8 +123,9 @@ def evaluate(cfg: Config, years, members: int = 0, max_starts: int | None = None
         win = slice(t - h + 1, t + K + 1)
         state = torch.as_tensor(np.asarray(data.anom[win][:, data.index(cfg.state_vars)])
                                 / data.std[data.index(cfg.state_vars), None], device=dev)[None]
-        forc = torch.as_tensor(np.nan_to_num(np.asarray(data.anom[win][:, fi]) / data.std[fi, None]),
-                               device=dev)[None]
+        forc = apply_forcing_mode(np.asarray(data.anom[win][:, fi]) / data.std[fi, None], h,
+                                  cfg.forcing_mode)
+        forc = torch.as_tensor(np.nan_to_num(forc), device=dev)[None]
         seas = torch.as_tensor(season[win], device=dev)[None]
         with torch.no_grad():
             pred = net(state.float(), forc.float(), seas, st1, rollout=K)[0, :, 0].cpu().numpy() * std
@@ -157,6 +158,7 @@ def evaluate(cfg: Config, years, members: int = 0, max_starts: int | None = None
                 ncount[k - 1] += 1
 
     res = {"years": list(years), "level": cfg.level, "n_starts": int(len(starts)),
+           "forcing_mode": cfg.forcing_mode, "detrend": bool(data.stats.get("detrend", False)),
            "lead_pentads": list(range(1, L + 1)), "lim_explained_variance": float(lim.explained),
            "lim_unstable": lim.unstable,
            "methods": {m: a.result() for m, a in methods.items()}}

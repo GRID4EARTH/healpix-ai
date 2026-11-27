@@ -88,6 +88,14 @@ def test_prepare_outputs(dataset):
     assert np.allclose(np.load(dataset / f"L{LEVEL}" / "anomalies.npy")[:, 1], a0)
 
 
+def test_forcing_modes(dataset):
+    d = PentadData(dataset, LEVEL)
+    kw = dict(n_hist=2, rollout=3)
+    clim = RolloutDataset(d, ["sst"], ["t2m", "u10"], (2000, 2002), **kw)[5]["forcing"]
+    pres = RolloutDataset(d, ["sst"], ["t2m", "u10"], (2000, 2002), forcing_mode="prescribed", **kw)[5]["forcing"]
+    assert torch.equal(clim[:2], pres[:2]) and (clim[2:] == 0).all() and (pres[2:] != 0).any()
+
+
 def test_forecaster_and_diffusion(dataset):
     torch.manual_seed(0)
     d = PentadData(dataset, LEVEL)

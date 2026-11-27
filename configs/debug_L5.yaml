@@ -7,6 +7,7 @@ train_years: [1979, 2010]
 val_years: [2011, 2017]
 test_years: [2018, 2025]
 n_hist: 2
+forcing_mode: climatology   # forcing anomalies after the start pentad = 0 (true forecast); "prescribed" = ERA5
 widths: [32, 64, 96]          # level 5 -> latent level 3 (768 cells x 96 channels)
 n_prop_blocks: 4              # ResBlock, attention, ResBlock, attention
 prop_attention: true

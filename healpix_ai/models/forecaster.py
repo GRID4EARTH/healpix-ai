@@ -84,6 +84,8 @@ class LatentForecaster(nn.Module):
                  n_static: int = 1, pe_frequencies: int = 2, prop_attention: bool = True,
                  attn_heads: int = 4, attn_window_level: int | None = None, device=None):
         super().__init__()
+        # healpix-analyse layers built with device=None go to CUDA when present: be explicit
+        device = torch.device("cpu") if device is None else torch.device(device)
         self.level, self.n_state, self.n_forcing, self.n_hist = level, n_state, n_forcing, n_hist
         self.latent_level = level - (len(widths) - 1)
         if self.latent_level < 0:

@@ -67,6 +67,7 @@ class ResidualDiffusion(nn.Module):
     def __init__(self, level, n_state, n_forcing, widths=(32, 64, 96, 128), emb_dim=64,
                  n_season=4, n_static=1, pe_frequencies=2, sigma_data=0.5, device=None):
         super().__init__()
+        device = torch.device("cpu") if device is None else torch.device(device)
         self.level, self.n_state, self.sigma_data = level, n_state, float(sigma_data)
         self.pe = PositionalEncoding(level, pe_frequencies, device=device)
         # inputs: noisy residual, x_hat, x_t, forcing, static, position, season

@@ -121,7 +121,7 @@ def test_train_and_evaluate(dataset, tmp_path):
                  batch_size=4, num_workers=0, n_leads=6, eval_stride=10, lim_eofs=5,
                  out_dir=str(tmp_path))
     d = PentadData(dataset, LEVEL)
-    train_forecaster(cfg, d, tmp_path, torch.device("cpu"))
+    train_forecaster(cfg, d, tmp_path, torch.device("cuda" if torch.cuda.is_available() else "cpu"))
     log = [json.loads(line) for line in (tmp_path / "train_forecaster.jsonl").read_text().splitlines()]
     assert len(log) == 2 and np.isfinite(log[-1]["val"])
     assert all(np.isfinite(log[-1][k]) for k in ("train_state", "train_latent", "train_recon"))

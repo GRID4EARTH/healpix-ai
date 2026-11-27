@@ -17,7 +17,12 @@ input pentads:
   decay ``gamma`` is a learned dissipation that keeps long rollouts bounded.
   P alternates local residual blocks (3x3 gauge convolutions) and window
   attention blocks (``HealPixWindowAttention``, basin-scale reach);
-* the **decoder** maps z_{t+1} back to the state at ``level``.
+* the **decoder** maps z_{t+1} back to the state at ``level``;
+* the **small-scale skip** adds back what the latent bottleneck loses from the
+  initial state, damped per pixel: x_{t+k} = D(z_{t+k}) + r^k (x_t - D(E(x_t))),
+  r in (0, 1) learned per pixel (initially 0.9 per pentad).  At short leads the
+  forecast keeps the detail of the initial state (persistence of the small
+  scales); at long leads only the latent dynamics remains.
 
 Training losses (see :mod:`healpix_ai.train`): the masked MSE of the decoded
 states, plus a latent consistency term ||z_{t+k} - E(true x_{t+k})||^2 (the
@@ -82,7 +87,8 @@ class LatentForecaster(nn.Module):
     def __init__(self, level: int, n_state: int, n_forcing: int, n_hist: int = 2,
                  widths=(32, 64, 96, 128), n_prop_blocks: int = 4, n_season: int = 4,
                  n_static: int = 1, pe_frequencies: int = 2, prop_attention: bool = True,
-                 attn_heads: int = 4, attn_window_level: int | None = None, device=None):
+                 attn_heads: int = 4, attn_window_level: int | None = None,
+                 small_scale_skip: bool = True, dropout: float = 0.0, device=None):
         super().__init__()
         # healpix-analyse layers built with device=None go to CUDA when present: be explicit
         device = torch.device("cpu") if device is None else torch.device(device)
@@ -101,15 +107,19 @@ class LatentForecaster(nn.Module):
         blocks = []
         for i in range(n_prop_blocks):
             if prop_attention and i % 2 == 1 and self.latent_level >= 1:
-                blocks.append(AttnBlock(self.latent_level, cz, attn_heads, attn_window_level, device=device))
+                blocks.append(AttnBlock(self.latent_level, cz, attn_heads, attn_window_level,
+                                        dropout=dropout, device=device))
             else:
-                blocks.append(ResBlock(self.latent_level, cz, device=device))
+                blocks.append(ResBlock(self.latent_level, cz, dropout=dropout, device=device))
         self.prop = nn.ModuleList(blocks)
         self.prop_out = nn.Conv1d(cz, cz, 1)
         nn.init.zeros_(self.prop_out.weight)
         nn.init.zeros_(self.prop_out.bias)
         self.gamma = nn.Parameter(torch.full((cz, 1), -4.0))   # decay ~ softplus(-4) = 0.018 / pentad
         self.decoder = _Decoder(level, n_state, widths, device)
+        # damped small-scale skip: pred_k = D(z_k) + r^k (x_t - D(E(x_t))), r per pixel, init 0.9
+        self.rho = nn.Parameter(torch.full((n_state, 12 * 4 ** level), 2.2, device=device)) \
+            if small_scale_skip else None
 
     # ---- pieces -------------------------------------------------------
     def _ctx(self, static, season):
@@ -138,6 +148,16 @@ class LatentForecaster(nn.Module):
     def decode(self, z):
         return self.decoder(z)
 
+    def small_decay(self):
+        """Per-pixel, per-channel decay per pentad of the small-scale skip, in (0, 1)."""
+        return torch.sigmoid(self.rho)
+
+    def _small_scales(self, hist, z):
+        """x_t - D(E(x_t)): what the latent bottleneck cannot represent (None if disabled)."""
+        if self.rho is None:
+            return None
+        return torch.nan_to_num(hist[:, -1]) - self.decode(z)
+
     # ---- rollout ------------------------------------------------------
     def target_latents(self, state, forcing, season, static, rollout: int):
         """Encodings of the true states, z*_{t+k} = E(x_{t+k-n_hist+1..t+k}, f_{t+k}), k = 1..rollout.
@@ -163,12 +183,16 @@ class LatentForecaster(nn.Module):
         hist = state[:, :h]
         land = torch.isnan(hist[:, -1:])            # [B, 1, S, N]: keep land NaN in the outputs
         z = self.encode(hist, forcing[:, h - 1], static, season[:, h - 1])
+        small, age = self._small_scales(hist, z), 0
         outs, zs = [], []
         for k in range(rollout):
             e = self.encode_forcing(forcing[:, h + k], static, season[:, h + k])
             z = self.propagate(z, e)
             zs.append(z)
             pred = self.decode(z)                    # [B, S, N]
+            age += 1
+            if small is not None:
+                pred = pred + self.small_decay() ** age * small
             if residual_fn is not None:
                 pred = pred + residual_fn(pred, k, dict(hist=hist, forcing=forcing[:, h + k],
                                                         season=season[:, h + k], static=static))
@@ -177,6 +201,7 @@ class LatentForecaster(nn.Module):
                 nxt = pred.masked_fill(land[:, 0], float("nan")).unsqueeze(1)
                 hist = torch.cat([hist[:, 1:], nxt], dim=1)
                 z = self.encode(hist, forcing[:, h + k], static, season[:, h + k])
+                small, age = self._small_scales(hist, z), 0
         out = torch.stack(outs, dim=1)
         out = out.masked_fill(land.expand_as(out), float("nan"))
         return (out, torch.stack(zs, dim=1)) if return_latents else out

@@ -59,13 +59,14 @@ class ConvNormAct(nn.Module):
 
 
 class ResBlock(nn.Module):
-    def __init__(self, level, c, cond_dim=0, device=None):
+    def __init__(self, level, c, cond_dim=0, dropout=0.0, device=None):
         super().__init__()
         self.a = ConvNormAct(level, c, c, cond_dim, device=device)
+        self.drop = nn.Dropout(dropout) if dropout else nn.Identity()
         self.b = ConvNormAct(level, c, c, cond_dim, device=device)
 
     def forward(self, x, cond=None):
-        return x + self.b(self.a(x, cond), cond)
+        return x + self.b(self.drop(self.a(x, cond)), cond)
 
 
 class AttnBlock(nn.Module):
@@ -80,18 +81,22 @@ class AttnBlock(nn.Module):
     ocean basin, the scale of the ENSO teleconnections.
     """
 
-    def __init__(self, level, c, num_heads=4, window_level=None, mlp_ratio=2, device=None):
+    def __init__(self, level, c, num_heads=4, window_level=None, mlp_ratio=2, dropout=0.0,
+                 device=None):
         super().__init__()
         wl = level if window_level is None else min(int(window_level), level)
         self.norm1 = HealPixLayerNorm(c, device=device)
+        # attention dropout would send healpix-analyse to its slower gathered path: dropout on the output
         self.attn = HealPixWindowAttention(level, c, num_heads, wl, device=device)
+        self.drop = nn.Dropout(dropout) if dropout else nn.Identity()
         self.norm2 = HealPixLayerNorm(c, device=device)
-        self.mlp = nn.Sequential(nn.Conv1d(c, mlp_ratio * c, 1), nn.GELU(), nn.Conv1d(mlp_ratio * c, c, 1))
+        self.mlp = nn.Sequential(nn.Conv1d(c, mlp_ratio * c, 1), nn.GELU(), nn.Dropout(dropout),
+                                 nn.Conv1d(mlp_ratio * c, c, 1))
         nn.init.zeros_(self.mlp[-1].weight)
         nn.init.zeros_(self.mlp[-1].bias)
 
     def forward(self, x, cond=None):
-        x = x + self.attn(self.norm1(x))
+        x = x + self.drop(self.attn(self.norm1(x)))
         return x + self.mlp(self.norm2(x))
 
 

@@ -15,10 +15,13 @@ attn_heads: 4
 attn_window_level: 3          # one HEALPix base cell (+ halo) per window at the latent level 3
 latent_weight: 0.1            # latent consistency
 recon_weight: 0.1             # autoencoder reconstruction
-epochs: 30
-rollout_schedule: [[0, 1], [5, 2], [10, 4], [20, 6]]
+epochs: 40
+rollout_schedule: [[0, 1], [4, 2], [8, 4], [12, 8], [18, 16], [26, 36]]   # up to 6 months
 batch_size: 16
 lr: 3.0e-4
+weight_decay: 0.05
+dropout: 0.1
+small_scale_skip: true
 num_workers: 4
 amp: false                    # the T4 has no bf16
 diff_widths: [32, 64, 96]

@@ -28,6 +28,8 @@ class Config:
     prop_attention: bool = True            # alternate ResBlock / HealPixWindowAttention in the propagator
     attn_heads: int = 4
     attn_window_level: int = 3             # windows of 4**3 latent cells: one HEALPix base cell + halo
+    small_scale_skip: bool = True          # pred_k = D(z_k) + r^k (x_t - D(E(x_t))), r learned per pixel
+    dropout: float = 0.0                   # in the propagator blocks
     latent_weight: float = 0.1             # ||z_{t+k} - E(x_{t+k})||^2 / ||E(x_{t+k})||^2
     recon_weight: float = 0.1              # ||D(E(x_{t+k})) - x_{t+k}||^2 (ocean cells)
     # deterministic training: rollout curriculum [[epoch, K], ...]

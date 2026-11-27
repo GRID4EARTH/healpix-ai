@@ -103,8 +103,19 @@ def test_forecaster_and_diffusion(dataset):
     ds = RolloutDataset(d, sv, fv, (2000, 2002), n_hist=2, rollout=3)
     b = torch.utils.data.default_collate([ds[i] for i in range(4)])
     land = torch.as_tensor(d.static[0])[None, None].expand(4, 1, -1)
-    m = LatentForecaster(LEVEL, 1, 3, n_hist=2, widths=(8, 16), n_prop_blocks=2)
+    m = LatentForecaster(LEVEL, 1, 3, n_hist=2, widths=(8, 16), n_prop_blocks=2, dropout=0.1)
     assert type(m.prop[1]).__name__ == "AttnBlock"
+    # with a zero propagator update and no latent decay, step 1 = D(z0) + r (x_t - D(z0))
+    m.eval()
+    with torch.no_grad():
+        m.gamma.fill_(-30.0)
+        z0 = m.encode(b["state"][:, :2], b["forcing"][:, 1], land, b["season"][:, 1])
+        x_t = torch.nan_to_num(b["state"][:, 1])
+        expect = m.decode(z0) + m.small_decay() * (x_t - m.decode(z0))
+        got = torch.nan_to_num(m(b["state"], b["forcing"], b["season"], land, rollout=1)[:, 0])
+        ocean = d.static[0] < 0.5
+        assert torch.allclose(got[..., ocean], expect[..., ocean], atol=1e-4)
+    m.train()
     pred, zs = m(b["state"], b["forcing"], b["season"], land, rollout=3, return_latents=True)
     z_true = m.target_latents(b["state"], b["forcing"], b["season"], land, 3)
     assert zs.shape == z_true.shape == (4, 3, 16, 12 * 4 ** (LEVEL - 1))

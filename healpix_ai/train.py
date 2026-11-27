@@ -37,7 +37,9 @@ def build_forecaster(cfg: Config, dev) -> LatentForecaster:
     return LatentForecaster(cfg.level, len(cfg.state_vars), len(cfg.forcing_vars), cfg.n_hist,
                             widths=tuple(cfg.widths), n_prop_blocks=cfg.n_prop_blocks,
                             prop_attention=cfg.prop_attention, attn_heads=cfg.attn_heads,
-                            attn_window_level=cfg.attn_window_level, device=dev).to(dev)
+                            attn_window_level=cfg.attn_window_level,
+                            small_scale_skip=cfg.small_scale_skip, dropout=cfg.dropout,
+                            device=dev).to(dev)
 
 
 def forecaster_losses(model, b, static, cfg, K):
@@ -132,6 +134,8 @@ def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True)
         rec = dict(epoch=epoch, rollout=K, train=float(np.mean(losses)), val=val,
                    **{f"train_{k}": float(np.mean(v)) for k, v in parts.items()},
                    decay_min=float(decay.min()), decay_median=float(decay.median()),
+                   **({"skip_decay_median": float(model.small_decay().detach().median())}
+                      if model.rho is not None else {}),
                    lr=opt.param_groups[0]["lr"], seconds=time.time() - t0)
         print(json.dumps(rec), flush=True)
         log.write(json.dumps(rec) + "\n")

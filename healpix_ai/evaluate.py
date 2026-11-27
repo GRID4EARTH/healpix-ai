@@ -27,7 +27,6 @@ from .config import Config
 from .data.dataset import PentadData
 from .data.calendar import seasonal_features
 from .metrics import acc
-from .train import build_diffusion, build_forecaster, device_of, static_tensor
 
 
 class Acc:
@@ -59,9 +58,13 @@ class Acc:
 
 
 def evaluate(cfg: Config, years, members: int = 0, max_starts: int | None = None):
-    dev = device_of()
     data = PentadData(cfg.data_root, cfg.level)
     out = Path(cfg.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    has_net = (out / "forecaster.pt").exists()
+    if has_net:   # the networks need healpix-analyse; the references do not
+        from .train import build_diffusion, build_forecaster, device_of, static_tensor
+        dev = device_of()
     si = data.index(cfg.state_vars)[0]          # scored variable: the first state (SST)
     fi = data.index(cfg.forcing_vars)
     std = float(data.std[si])
@@ -85,7 +88,7 @@ def evaluate(cfg: Config, years, members: int = 0, max_starts: int | None = None
     methods = {m: Acc(L, cells) for m in ["persistence", "damped_persistence", "lim"]}
 
     net = None
-    if (out / "forecaster.pt").exists():
+    if has_net:
         net = build_forecaster(cfg, dev)
         net.load_state_dict(torch.load(out / "forecaster.pt", map_location=dev)["model"])
         net.eval()
@@ -101,7 +104,7 @@ def evaluate(cfg: Config, years, members: int = 0, max_starts: int | None = None
         ncount = np.zeros(L)
 
     season = seasonal_features(data.times[:, 1])
-    st1 = static_tensor(data, 1, dev)
+    st1 = static_tensor(data, 1, dev) if net is not None else None
     T = anom.shape[0]
     for t in starts:
         leads = [k for k in range(1, L + 1) if t + k < T]

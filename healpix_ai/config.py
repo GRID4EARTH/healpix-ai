@@ -45,6 +45,7 @@ class Config:
     grad_clip: float = 1.0
     num_workers: int = 4
     amp: bool = True                       # bf16 autocast on CUDA
+    grad_checkpoint: bool = False          # recompute rollout steps in backward (memory of long rollouts)
     # diffusion
     diff_widths: list = field(default_factory=lambda: [32, 64, 96, 128])
     diff_epochs: int = 30

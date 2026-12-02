@@ -160,8 +160,20 @@ def test_operator_families(dataset, operator):
     assert torch.isfinite(pred[..., d.static[0] < 0.5]).all()
     zt = m.target_latents(b["state"], b["forcing"], b["season"], land, 2)
     assert zs.shape == zt.shape
-    masked_mse(pred, b["state"][:, 2:4]).backward()
+    loss = masked_mse(pred, b["state"][:, 2:4])
+    loss.backward()
     assert all(p.grad is not None for p in m.parameters() if p.requires_grad)
+    # checkpointed rollout: same loss and same gradients
+    g0 = [p.grad.clone() for p in m.parameters() if p.requires_grad]
+    m.zero_grad()
+    m.grad_checkpoint = True
+    torch.manual_seed(0)
+    pred2 = m(b["state"], b["forcing"], b["season"], land, rollout=2)
+    loss2 = masked_mse(pred2, b["state"][:, 2:4])
+    loss2.backward()
+    assert torch.allclose(loss, loss2)
+    g1 = [p.grad for p in m.parameters() if p.requires_grad]
+    assert all(torch.allclose(a, c, atol=1e-5) for a, c in zip(g0, g1))
     if operator == "flat":   # the projection pair keeps a smooth field
         lon, lat = grid.lonlat(LEVEL)
         f = torch.as_tensor(np.cos(np.deg2rad(lat)) * np.sin(np.deg2rad(lon)), dtype=torch.float32)

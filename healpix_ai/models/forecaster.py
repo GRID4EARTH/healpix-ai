@@ -167,8 +167,17 @@ class LatentForecaster(nn.Module):
         of latents the encoder produces.  -> [B, rollout, Cz, Nz]
         """
         h = self.n_hist
-        return torch.stack([self.encode(state[:, k:k + h], forcing[:, h - 1 + k], static,
-                                        season[:, h - 1 + k]) for k in range(1, rollout + 1)], dim=1)
+        ckpt = getattr(self, "grad_checkpoint", False) and self.training and torch.is_grad_enabled()
+        enc = (lambda *a: torch.utils.checkpoint.checkpoint(self.encode, *a, use_reentrant=False)) \
+            if ckpt else self.encode
+        return torch.stack([enc(state[:, k:k + h], forcing[:, h - 1 + k], static,
+                                season[:, h - 1 + k]) for k in range(1, rollout + 1)], dim=1)
+
+    def _step(self, z, forcing_next, static, season_next):
+        """One pentad: encode the forcing, propagate the latent, decode the state."""
+        e = self.encode_forcing(forcing_next, static, season_next)
+        z = self.propagate(z, e)
+        return z, self.decode(z)
 
     def forward(self, state, forcing, season, static, rollout: int, mode: str = "latent",
                 residual_fn=None, return_latents: bool = False):
@@ -185,11 +194,14 @@ class LatentForecaster(nn.Module):
         z = self.encode(hist, forcing[:, h - 1], static, season[:, h - 1])
         small, age = self._small_scales(hist, z), 0
         outs, zs = [], []
+        ckpt = getattr(self, "grad_checkpoint", False) and self.training and torch.is_grad_enabled()
         for k in range(rollout):
-            e = self.encode_forcing(forcing[:, h + k], static, season[:, h + k])
-            z = self.propagate(z, e)
+            if ckpt:   # recompute each step in the backward pass: memory independent of the rollout
+                z, pred = torch.utils.checkpoint.checkpoint(
+                    self._step, z, forcing[:, h + k], static, season[:, h + k], use_reentrant=False)
+            else:
+                z, pred = self._step(z, forcing[:, h + k], static, season[:, h + k])
             zs.append(z)
-            pred = self.decode(z)                    # [B, S, N]
             age += 1
             if small is not None:
                 pred = pred + self.small_decay() ** age * small

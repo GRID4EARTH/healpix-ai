@@ -104,6 +104,7 @@ def save(path, **obj):
 
 def train_forecaster(cfg: Config, data: PentadData, out: Path, dev, resume=True):
     model = build_forecaster(cfg, dev)
+    model.grad_checkpoint = cfg.grad_checkpoint
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     tr = RolloutDataset(data, cfg.state_vars, cfg.forcing_vars, cfg.train_years, cfg.n_hist, 1, forcing_mode=cfg.forcing_mode)
     # validation at ONE horizon for every epoch, the longest rollout of the curriculum:

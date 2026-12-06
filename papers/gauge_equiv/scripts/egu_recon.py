@@ -109,12 +109,12 @@ class PixelLinear(torch.nn.Module):
 
 
 def make_model(fam, N, G, a, device, K):
-    nside = 32
+    nside = int(round((K / 12) ** 0.5))
     if fam == "pix":
         return PixelLinear(K, device)
     if a.impl == "ha" and fam in ("heal", "gcn", "gat"):
         from unet_ha import UNetHA
-        return UNetHA(fam, 7, 1, N, level=5, n_levels=5, kernel_sz=a.kernel, n_gauges=G,
+        return UNetHA(fam, 7, 1, N, level=int(round(math.log2(nside))), n_levels=5, kernel_sz=a.kernel, n_gauges=G,
                       gauge_type=a.gauge_type, down_mode=a.down_mode, weight_norm=a.weight_norm,
                       graph_impl=a.graph_impl, device=device)
     feats = [N] * int(round(math.log2(nside)))

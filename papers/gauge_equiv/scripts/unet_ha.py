@@ -37,8 +37,12 @@ class SharedGaugeConv(nn.Module):
     def __init__(self, level, cin, cout, kernel_sz=3, n_gauges=1, gauge_type="phi", device=None):
         super().__init__()
         self.G = int(n_gauges)
+        sing = None
+        if gauge_type.startswith("pref"):           # projected_ref towards (lon, lat) in degrees
+            lon, lat = (float(v) for v in gauge_type[4:].split("_"))
+            gauge_type, sing = "projected_ref", (lon, lat)
         geo = HealPixConv(level, cin, cout, kernel_sz=kernel_sz, n_gauges=self.G,
-                          gauge_type=gauge_type, device=device)
+                          gauge_type=gauge_type, singularity_lonlat=sing, device=device)
         self.weight = nn.Parameter(geo.weight.detach()[:1].clone())     # [1, Cin, Cout, P], Kaiming
         geo.weight.requires_grad_(False); geo.bias.requires_grad_(False)   # frozen, unused: geometry only
         self.geo = geo                                                 # geometry buffers only

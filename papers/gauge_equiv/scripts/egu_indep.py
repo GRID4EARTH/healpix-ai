@@ -87,6 +87,72 @@ def load_egu():
 
 
 TREND = "quad"
+NSIDE = 32          # --nside: input files <set>_heal_<nside>.npy
+ISO = False         # --iso-squares: u10^2 and v10^2 channels replaced by their mean (rotation invariant)
+ROTATE = False      # --rotate: the physics is rotated on the sphere (north pole -> lon 90, lat 0)
+TARGET = "sst"      # --target: sst | curl (curl of the wind) | lap (Laplacian of the wind speed^2)
+
+# rotation of the physics: R = rotation about the x axis by -90 deg, (0,0,1) -> (0,1,0)
+ROT = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
+
+
+def _frames(nside, pix):
+    """unit vector, local east and local north of HEALPix (nest) cells"""
+    import healpy as hp
+    th, ph = hp.pix2ang(nside, pix, nest=True)
+    n = np.stack([np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), np.cos(th)], 1)
+    e = np.stack([-np.sin(ph), np.cos(ph), np.zeros_like(ph)], 1)
+    nn = np.stack([-np.cos(th) * np.cos(ph), -np.cos(th) * np.sin(ph), np.sin(th)], 1)
+    return n, e, nn
+
+
+def rotate_fields(a):
+    """[T, C, K] fields of the physics -> the same physics rotated by ROT, sampled on the grid.
+    Nearest-cell remap; channels 0 and 2 (u10, v10) are a vector, rotated with the frame;
+    the other channels are scalars (needs ISO for channels 1 and 3)."""
+    import healpy as hp
+    K = a.shape[2]
+    nside = int(round((K / 12) ** 0.5))
+    pix = np.arange(K)
+    n, e, nn = _frames(nside, pix)
+    q = n @ ROT                                   # R^T n: where each grid cell sits in the physics
+    src = hp.vec2pix(nside, q[:, 0], q[:, 1], q[:, 2], nest=True)
+    _, es, ns = _frames(nside, src)
+    es_r, ns_r = es @ ROT.T, ns @ ROT.T           # physics east / north carried to the grid
+    cuu, cvu = (es_r * e).sum(1), (ns_r * e).sum(1)
+    cun, cvn = (es_r * nn).sum(1), (ns_r * nn).sum(1)
+    out = a[:, :, src].copy()
+    u, v = a[:, 0][:, src], a[:, 2][:, src]
+    out[:, 0] = cuu * u + cvu * v
+    out[:, 2] = cun * u + cvn * v
+    return out
+
+
+def synthetic_target(a, kind):
+    """target computed from the wind of the same month (physics frame), NaN on land.
+    curl: curl of (u10, v10) (B mode of the spin-1 field); lap: Laplacian of u10^2 + v10^2."""
+    import healpy as hp
+    K = a.shape[2]
+    nside = int(round((K / 12) ** 0.5))
+    lmax = 3 * nside - 1
+    ell = np.arange(lmax + 1)
+    land = ~np.isfinite(a[:, -1])
+    y = np.zeros(a.shape[0:1] + a.shape[2:], np.float64)
+    for t in range(a.shape[0]):
+        if kind == "curl":
+            vth = hp.reorder(-a[t, 2].astype(np.float64), n2r=True)
+            vph = hp.reorder(a[t, 0].astype(np.float64), n2r=True)
+            alm_e, alm_b = hp.map2alm_spin([vth, vph], 1, lmax=lmax)
+            fl = -np.sqrt(ell * (ell + 1.0))
+            m = hp.alm2map(hp.almxfl(alm_b, fl), nside, lmax=lmax)
+        else:
+            s2 = hp.reorder((a[t, 1] + a[t, 3]).astype(np.float64), n2r=True)
+            alm = hp.map2alm(s2, lmax=lmax, iter=3)
+            m = hp.alm2map(hp.almxfl(alm, -ell * (ell + 1.0)), nside, lmax=lmax)
+        y[t] = hp.reorder(m, r2n=True)
+    y = (y / np.std(y)).astype(np.float32)
+    y[land] = np.nan
+    return y
 
 
 def load_indep():
@@ -100,7 +166,15 @@ def load_indep():
     * anamorphosis = empirical CDF of the TRAIN anomalies of each channel (interpolated,
       clipped at the train extremes), applied to all sets; back-transform = its inverse."""
     start = {"train": 0, "valid": (2006 - 1940) * 12, "test": (2016 - 1940) * 12}
-    S = {s: np.load(os.path.join(HERE, "%s_heal_32.npy" % s)).astype(np.float32) for s in start}   # float32: memory
+    S = {s: np.load(os.path.join(HERE, "%s_heal_%d.npy" % (s, NSIDE))).astype(np.float32) for s in start}
+    for s, a in S.items():
+        if ISO:
+            a[:, 1] = a[:, 3] = 0.5 * (a[:, 1] + a[:, 3])
+        if TARGET != "sst":
+            a[:, -1] = synthetic_target(a, TARGET)
+        if ROTATE:
+            assert ISO, "--rotate needs --iso-squares (monthly u^2, v^2 do not rotate without <uv>)"
+            S[s] = rotate_fields(a)
     C = S["train"].shape[1]
     ocean_mask = np.ones(S["train"].shape[2], bool)
     for a in S.values():
@@ -183,7 +257,7 @@ def build(spec, device):
         sys.path.insert(0, os.environ.get("EGU_HEALPIX_AI", os.path.join(HERE, "..", "egu2026")))
         from healpix_ai.autoencoder_healpix import HealPixAutoEncoder
         feats = [int(v) for v in f[1].split("-")]
-        return HealPixAutoEncoder(nside=32, in_channels=7, out_channels=1, feature_channels=feats,
+        return HealPixAutoEncoder(nside=NSIDE, in_channels=7, out_channels=1, feature_channels=feats,
                                   down_mode=f[4], weight_norm=f[5], kernel_sz=int(f[2][1:]),
                                   n_gauges=int(f[3][1:]), latent_dim=-1, gauge_type="phi", device=device)
     if fam == "hgnn":  # EGU HealPixGNNAutoEncoder, e.g. hgnn:16-32-64-128-256:gcn:max
@@ -221,9 +295,9 @@ def build(spec, device):
             a.down_mode = v
         elif v in ("l1", "l2"):
             a.weight_norm = v
-        elif v in ("phi", "cosmo", "projected_ref", "two_ref"):
+        elif v in ("phi", "cosmo", "projected_ref", "two_ref") or v.startswith("pref"):
             a.gauge_type = v
-    return make_model(fam, N, G, a, device, 12 * 32 ** 2)
+    return make_model(fam, N, G, a, device, 12 * NSIDE ** 2)
 
 
 def run(spec, seed, D, a, device):
@@ -317,13 +391,22 @@ def main():
     p.add_argument("--protocol", choices=["egu", "indep"], default="egu",
                    help="egu: notebook protocol; indep: train-only fits, best epoch on valid, test 2016-2025")
     p.add_argument("--trend", choices=["quad", "exp"], default="quad", help="indep only")
+    p.add_argument("--nside", type=int, default=32, help="indep only: inputs <set>_heal_<nside>.npy")
+    p.add_argument("--iso-squares", action="store_true", help="u10^2, v10^2 -> their mean")
+    p.add_argument("--rotate", action="store_true", help="rotate the physics (pole -> lon 90, lat 0)")
+    p.add_argument("--target", choices=["sst", "curl", "lap"], default="sst")
+    p.add_argument("--train-years", type=int, default=0, help="train on the last N years only")
     a = p.parse_args()
     if a.protocol == "indep":
-        global OUT, TREND
+        global OUT, TREND, NSIDE, ISO, ROTATE, TARGET
         OUT = os.path.join(HERE, "runs_indep" + ("" if a.trend == "quad" else "_" + a.trend))
-        TREND = a.trend
+        TREND, NSIDE, ISO, ROTATE, TARGET = a.trend, a.nside, a.iso_squares, a.rotate, a.target
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     D = load_egu() if a.protocol == "egu" else load_indep()
+    if a.train_years:
+        xt, yt, st = D["train"]
+        n = 12 * a.train_years
+        D["train"] = (xt[-n:], yt[-n:], st + xt.shape[0] - n)
     print({s: D[s][0].shape for s in ("train", "valid", "test") if s in D}, "ocean", int(D["mask"].sum()),
           "var K2", D["var"], flush=True)
     for seed in a.seeds:

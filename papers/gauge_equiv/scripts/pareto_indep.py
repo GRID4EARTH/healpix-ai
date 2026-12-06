@@ -23,10 +23,10 @@ FAMILIES = [
     ("gat", "GAT", "#e87ba4", "P"),
 ]
 REFS = [  # single configurations, drawn as open markers
-    ("hai:A", "EGU HEALPix (16–128)", "#2a78d6", "*"),
-    ("hai:B", "EGU HEALPix (8–32)", "#2a78d6", "X"),
-    ("hflat:egucfg", "EGU planar", "#eb6834", "*"),
-    ("hgnn:egucfg", "EGU oriented GNN", "#008300", "*"),
+    ("hai:A", "HEALPix AE (16–128)", "#2a78d6", "*"),
+    ("hai:B", "HEALPix AE (8–32)", "#2a78d6", "X"),
+    ("hflat:egucfg", "Planar AE (tuned)", "#eb6834", "*"),
+    ("hgnn:egucfg", "Oriented GNN", "#008300", "*"),
     ("pix", "Per-pixel", "#555555", "x"),
 ]
 

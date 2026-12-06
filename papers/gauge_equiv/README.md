@@ -23,6 +23,7 @@ per-pixel linear regression, and the reference networks of the EGU 2026 study
 | `scripts/runs_indep/`, `scripts/runs_align/` | One JSON per run: spec, seed, parameters, learning curves, validation and test MSE (K²). |
 | `scripts/egu_indep.csv`, `scripts/pareto_indep_agg.txt` | Per-seed and per-configuration summaries of `runs_indep/`. |
 | `scripts/e1_pareto.py` | Forecasting sweep of the appendix (12 months → next 12 months). |
+| `egu2026/healpix_analyse/` | Frozen copy of healpix-analyse at b77edf8, needed by the baselines (pure Python). |
 | `src/` | Modules of `Healpix_UNET` used by `egu_recon.py` (from github.com/jmdelouis/Healpix_UNET at e7ff9e6, as run). |
 | `egu2026/healpix_ai/` | Frozen copy of the EGU 2026 models (`HealPixAutoEncoder`, `HealPixGNNAutoEncoder`, `FlatAutoEncoder`) from IAOCEA/healpix-ai at fdff5a5. It is put first on `sys.path` only for the `hai:`, `hflat:` and `hgnn:` specs; override with `EGU_HEALPIX_AI=<dir>`. |
 
@@ -33,8 +34,10 @@ Two installs of `healpix-analyse` (GRID4EARTH/healpix-analyse), each used throug
 
 * `HA_MAIN` — commit `1d2040553e58756d9a5a991df903af6295082a18` (fused gauge, GCN and GAT
   layers): our U-Nets.
-* `HA_EGU` — the parent of `364cfb5` (still has `share_weights`), with an empty
-  `__init__.py` added: the EGU 2026 models.
+* `HA_EGU` — commit `b77edf8` (parent of `364cfb5`, still has `share_weights`), which
+  is in no release: a frozen copy is in `egu2026/healpix_analyse/` (with an empty
+  `__init__.py`), and `HA_EGU` defaults to `egu2026/`. Used by the auto-encoder
+  baselines only.
 
 ```bash
 pip install --no-deps --target $HOME/ha_1d20405 "git+https://github.com/GRID4EARTH/healpix-analyse@1d2040553e58756d9a5a991df903af6295082a18"

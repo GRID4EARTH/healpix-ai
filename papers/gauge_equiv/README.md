@@ -41,7 +41,7 @@ Two installs of `healpix-analyse` (GRID4EARTH/healpix-analyse), each used throug
 
 ```bash
 pip install --no-deps --target $HOME/ha_1d20405 "git+https://github.com/GRID4EARTH/healpix-analyse@1d2040553e58756d9a5a991df903af6295082a18"
-export HA_MAIN=$HOME/ha_1d20405 HA_EGU=$HOME/ha_hai
+export HA_MAIN=$HOME/ha_1d20405   # HA_EGU defaults to papers/gauge_equiv/egu2026
 ```
 
 Other dependencies: torch (runs used 2.13, CUDA), healpy, numpy, scipy, einops,

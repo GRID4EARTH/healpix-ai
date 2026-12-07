@@ -16,6 +16,15 @@ pub struct Geometry {
     pub dir: PathBuf,
 }
 
+/// Every index in `0 .. n`: an export of another configuration fails here
+/// instead of reading out of bounds on the GPU.
+fn check_range(stem: &str, idx: &[i32], n: usize) -> Result<(), String> {
+    match idx.iter().find(|&&i| i < 0 || i as usize >= n) {
+        Some(i) => Err(format!("{stem}: index {i} out of range 0..{n}")),
+        None => Ok(()),
+    }
+}
+
 fn need(p: &Path) -> Result<Npy, String> {
     Npy::read(p).map_err(|e| format!("{e}\n(geometry missing? run python/export_geometry.py for this configuration)"))
 }
@@ -41,7 +50,9 @@ impl Geometry {
         if gg != g || k != 12 << (2 * level) {
             return Err(format!("{stem}: shape {:?}", idx.shape));
         }
-        Ok(Stencil { p, j, g, k, k_in: k, idx: idx.to_i32(), w: w.to_f32() })
+        let idx = idx.to_i32();
+        check_range(&stem, &idx, k)?;
+        Ok(Stencil { p, j, g, k, k_in: k, idx, w: w.to_f32() })
     }
 
     fn coo(&self, stem: &str, n_out: usize, n_in: usize) -> Result<EllHost, String> {
@@ -77,7 +88,10 @@ impl Geometry {
         if idx.shape != vec![n, 9] || rev.shape != vec![n, 9] {
             return Err(format!("graph_L{level}: expected [{n}, 9]"));
         }
-        Ok((idx.to_i32(), rev.to_i32()))
+        let (idx, rev) = (idx.to_i32(), rev.to_i32());
+        check_range(&format!("graph_L{level}_idx"), &idx, n)?;
+        check_range(&format!("graph_L{level}_rev"), &rev, 9)?;
+        Ok((idx, rev))
     }
 
     /// NESTED HEALPix -> ring grid `[4 nside - 1, 8 nside]` and back
@@ -206,6 +220,13 @@ pub fn bilinear(hi: usize, wi: usize, ho: usize, wo: usize) -> EllHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_range_rejects_out_of_bounds() {
+        assert!(check_range("x", &[0, 3, 2], 4).is_ok());
+        assert!(check_range("x", &[0, 4], 4).unwrap_err().contains("index 4"));
+        assert!(check_range("x", &[-1], 4).is_err());
+    }
 
     #[test]
     fn bilinear_rows_sum_to_one() {

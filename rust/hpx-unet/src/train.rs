@@ -379,7 +379,9 @@ pub fn run(cfg: &Config) -> Result<(), String> {
     let steps = tc.epochs * spe;
     let warm = ((tc.warmup_epochs * spe as f64).round() as usize).max(1);
     let n_epochs = tc.max_epochs.unwrap_or(tc.epochs).min(tc.epochs);
-    assert!(spe <= 4000, "too many steps per epoch for the loss buffer");
+    if spe > 4000 {
+        return Err(format!("{spe} steps per epoch: the per-step loss buffer holds 4000 (raise train.batch)"));
+    }
     let mut rng = Rng::new(tc.seed.wrapping_add(1));
     let mut hist_train = Vec::new();
     let mut hist_valid = Vec::new();

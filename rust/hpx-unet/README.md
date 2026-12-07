@@ -8,7 +8,12 @@ backward pass, Adam with weight decay and the learning-rate schedule
 (linear warm-up, then cosine decay). Each run is driven by one JSON file and
 writes a results JSON and the test predictions.
 
-Four families share one U-Net skeleton (encoder of double blocks and
+It is an experiment tool of healpix-ai, not part of the healpix-analyse API.
+The HEALPix operators come from healpix-analyse (see *Geometry* below): use
+healpix-analyse `main` at 1d20405 or later (HealPixGCN / HealPixGAT), and
+re-export the geometry after upgrading it.
+
+Five families share one U-Net skeleton (encoder of double blocks and
 down-sampling, decoder of up-sampling, concatenation with the skip and double
 blocks, 1x1 head):
 
@@ -262,7 +267,9 @@ are bound by GPU work, not by launches, once the Python loop is gone.
 
 ## The hgnn family (EGU26 oriented GNN)
 
-`hgnn` is the healpix-ai `HealPixGNNAutoEncoder` in U-Net mode
+`hgnn` is the `HealPixGNNAutoEncoder` of the EGU26 healpix-ai code
+(IAOCEA/healpix-ai, not this repository; `export_hgnn.py` and
+`make_reference.py` import it from `$HEALPIX_AI`, default `~/healpix-ai`) in U-Net mode
 (`latent_dim=-1`), the GNN of the EGU26 SST experiments: widths
 [16, 32, 64, 128, 256], GCN normalisation, max aggregation over the first- and
 second-order neighbours, 8 discrete orientation bins, edge distance

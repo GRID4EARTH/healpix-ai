@@ -44,11 +44,17 @@ impl Npy {
             return Err(format!("{}: not a .npy file", path.display()));
         }
         let major = bytes[6];
+        if major != 1 && bytes.len() < 12 {
+            return Err(format!("{}: truncated header", path.display()));
+        }
         let (hlen, off) = if major == 1 {
             (u16::from_le_bytes([bytes[8], bytes[9]]) as usize, 10)
         } else {
             (u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize, 12)
         };
+        if bytes.len() < off + hlen {
+            return Err(format!("{}: truncated header", path.display()));
+        }
         let header = std::str::from_utf8(&bytes[off..off + hlen]).map_err(|e| e.to_string())?;
         let (descr, fortran, shape) = parse_header(header)?;
         if fortran {
@@ -185,6 +191,14 @@ mod tests {
         let a = super::Npy::read(&p).unwrap();
         assert_eq!(a.shape, vec![3, 4]);
         assert_eq!(a.to_f32(), v);
+        std::fs::remove_file(p).ok();
+    }
+
+    #[test]
+    fn truncated_header_is_an_error() {
+        let p = std::env::temp_dir().join("hpx_unet_npy_truncated.npy");
+        std::fs::write(&p, b"\x93NUMPY\x01\x00\x76\x00{'descr'").unwrap();
+        assert!(super::Npy::read(&p).err().unwrap().contains("truncated"));
         std::fs::remove_file(p).ok();
     }
 }

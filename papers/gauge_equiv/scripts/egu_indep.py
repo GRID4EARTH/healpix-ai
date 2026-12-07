@@ -90,6 +90,7 @@ TREND = "quad"
 NSIDE = 32          # --nside: input files <set>_heal_<nside>.npy
 ISO = False         # --iso-squares: u10^2 and v10^2 channels replaced by their mean (rotation invariant)
 ROTATE = False      # --rotate: the physics is rotated on the sphere (north pole -> lon 90, lat 0)
+ROUNDTRIP = False   # --rotate-roundtrip: rotated and rotated back (resampling cost, no misalignment)
 TARGET = "sst"      # --target: sst | curl (curl of the wind) | lap (Laplacian of the wind speed^2)
 
 # rotation of the physics: R = rotation about the x axis by -90 deg, (0,0,1) -> (0,1,0)
@@ -106,7 +107,7 @@ def _frames(nside, pix):
     return n, e, nn
 
 
-def rotate_fields(a):
+def rotate_fields(a, R=None):
     """[T, C, K] fields of the physics -> the same physics rotated by ROT, sampled on the grid.
     Nearest-cell remap; channels 0 and 2 (u10, v10) are a vector, rotated with the frame;
     the other channels are scalars (needs ISO for channels 1 and 3)."""
@@ -115,10 +116,11 @@ def rotate_fields(a):
     nside = int(round((K / 12) ** 0.5))
     pix = np.arange(K)
     n, e, nn = _frames(nside, pix)
-    q = n @ ROT                                   # R^T n: where each grid cell sits in the physics
+    R = ROT if R is None else R
+    q = n @ R                                     # R^T n: where each grid cell sits in the physics
     src = hp.vec2pix(nside, q[:, 0], q[:, 1], q[:, 2], nest=True)
     _, es, ns = _frames(nside, src)
-    es_r, ns_r = es @ ROT.T, ns @ ROT.T           # physics east / north carried to the grid
+    es_r, ns_r = es @ R.T, ns @ R.T               # physics east / north carried to the grid
     cuu, cvu = (es_r * e).sum(1), (ns_r * e).sum(1)
     cun, cvn = (es_r * nn).sum(1), (ns_r * nn).sum(1)
     out = a[:, :, src].copy()
@@ -175,6 +177,9 @@ def load_indep():
         if ROTATE:
             assert ISO, "--rotate needs --iso-squares (monthly u^2, v^2 do not rotate without <uv>)"
             S[s] = rotate_fields(a)
+        if ROUNDTRIP:
+            assert ISO, "--rotate-roundtrip needs --iso-squares"
+            S[s] = rotate_fields(rotate_fields(a), ROT.T)
     C = S["train"].shape[1]
     ocean_mask = np.ones(S["train"].shape[2], bool)
     for a in S.values():
@@ -394,13 +399,15 @@ def main():
     p.add_argument("--nside", type=int, default=32, help="indep only: inputs <set>_heal_<nside>.npy")
     p.add_argument("--iso-squares", action="store_true", help="u10^2, v10^2 -> their mean")
     p.add_argument("--rotate", action="store_true", help="rotate the physics (pole -> lon 90, lat 0)")
+    p.add_argument("--rotate-roundtrip", action="store_true", help="rotate and rotate back: remap cost only")
     p.add_argument("--target", choices=["sst", "curl", "lap"], default="sst")
     p.add_argument("--train-years", type=int, default=0, help="train on the last N years only")
     a = p.parse_args()
     if a.protocol == "indep":
-        global OUT, TREND, NSIDE, ISO, ROTATE, TARGET
+        global OUT, TREND, NSIDE, ISO, ROTATE, TARGET, ROUNDTRIP
         OUT = os.path.join(HERE, "runs_indep" + ("" if a.trend == "quad" else "_" + a.trend))
         TREND, NSIDE, ISO, ROTATE, TARGET = a.trend, a.nside, a.iso_squares, a.rotate, a.target
+        ROUNDTRIP = a.rotate_roundtrip
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     D = load_egu() if a.protocol == "egu" else load_indep()
     if a.train_years:

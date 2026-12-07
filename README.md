@@ -64,6 +64,14 @@ python -m healpix_ai.evaluate configs/debug_L5.yaml --members 8
 on the Ifremer `hpc` cluster (Slurm). `pytest` runs the whole chain on
 synthetic data at level 3 in about 30 s on a CPU.
 
+
+## hpx-unet: standalone GPU trainer (Rust/CUDA)
+
+[`rust/hpx-unet`](rust/hpx-unet/README.md) trains the U-Nets of the
+parameter-efficiency study (HEALPix gauge convolution, GCN, GAT, flat and the
+EGU26 oriented GNN) on one GPU without Python, 1.3x to 16x faster than the
+PyTorch loop, with a float64 equivalence check against the PyTorch layers of
+healpix-analyse.
 ## Machines
 
 * **garoupe** (3× T4, driver 470, CUDA ≤ 11.4): debug at level 5, PyTorch

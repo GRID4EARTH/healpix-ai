@@ -1,0 +1,24 @@
+name: hpx-unet
+
+on:
+  push:
+    branches: [main]
+    paths: ["rust/hpx-unet/**", ".github/workflows/hpx-unet.yml"]
+  pull_request:
+    paths: ["rust/hpx-unet/**", ".github/workflows/hpx-unet.yml"]
+
+jobs:
+  cargo:
+    # build and host-side unit tests; the CUDA kernels are compiled by NVRTC at
+    # run time and checked by `hpx-unet verify` on a GPU machine
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust/hpx-unet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/hpx-unet
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked

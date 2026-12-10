@@ -22,6 +22,8 @@ linear regression gives the skill reachable without spatial context.
 | `scripts/runs/` | One JSON per run (243): spec, seed, tag, parameters, learning curves, validation and test MSE (K²). |
 | `scripts/test_scores.csv`, `scripts/pareto_agg.txt` | Per-seed and per-configuration summaries of `runs/`. |
 | `scripts/e1_pareto.py` | Forecasting U-Nets of the appendix (12 months → next 12 months). |
+| `forecast/unet_runs/` | Run records of the forecasting U-Nets of the appendix (`scripts/e1_pareto.py`, N = 32 and 64, three seeds). |
+| `forecast/latent_sweep/` | Configurations and test scores of the latent forecaster with swapped operators (the `healpix_ai` package of this repository, `scripts/make_sweep.py`, widths 4 to 16 with three seeds, larger widths with one). |
 | `src/` | Modules of `Healpix_UNET` imported by the factory (from github.com/jmdelouis/Healpix_UNET at e7ff9e6). |
 
 Run tags: none = main text; `iso`, `rot`, `rt` = rotated physics and its remap control;

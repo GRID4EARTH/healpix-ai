@@ -1,9 +1,12 @@
-"""Figures 1 and 2 of the paper: the gauge convolution on HEALPix.
+"""Figures 1 to 3 of the paper: the four operators and the gauge convolution on HEALPix.
 
-Fig. 1  A 3x3 kernel is defined once in the tangent plane at the North Pole (a), carried to
+Fig. 1  (fig0_operators) The shared U-Net skeleton and the four spatial operators (planar,
+        gauge, GCN, GAT), each drawn on the same patch of HEALPix cells (nside 8, 33N 30W).
+Fig. 2  A 3x3 kernel is defined once in the tangent plane at the North Pole (a), carried to
         every cell by R_tot = R_gauge(alpha) R_z(phi) R_y(theta) (b), and each transported
-        stencil point is read by bilinear interpolation of the four nearest cells (c).
-Fig. 2  The reference axis e0 (image of the stencil axis i) for the gauge types used in the
+        stencil point is read by the bilinear interpolation of healpy: two cells on each of the
+        two rings that bracket it (c).
+Fig. 3  The reference axis e0 (image of the stencil axis i) for the gauge types used in the
         paper (top), and the G = 4 rotations alpha_g = g pi / G of the kernel at one cell
         (bottom).
 
@@ -348,10 +351,245 @@ def figure2(out, lon0=90.0, nside=3):
     plt.close(fig)
 
 
+# ----------------------------------------------------------------------------- Figure 0 (operators)
+FAM = {"planar": "#2f6db3", "gauge": "#c0492f", "gcn": "#2b8a57", "gat": "#7d4fb0"}
+
+
+class Patch:
+    """Gnomonic view (degrees, east right, north up) of the HEALPix cells around (lat0, lon0)."""
+
+    def __init__(self, nside=8, lat0=33.0, lon0=-30.0):
+        self.nside = nside
+        self.p0 = hp.ang2pix(nside, np.radians(90 - lat0), np.radians(lon0))
+        self.th0, self.ph0 = hp.pix2ang(nside, self.p0)
+        self.c = np.array(hp.pix2vec(nside, self.p0))
+        self.e_th, self.e_ph = local_frame(self.th0, self.ph0)
+        self.a = np.sqrt(4 * np.pi / (12 * nside ** 2))
+        self.d = np.degrees(self.a)
+
+    def __call__(self, v):
+        v = np.atleast_2d(v)
+        return np.degrees(np.c_[v @ self.e_ph, -(v @ self.e_th)] / (v @ self.c)[:, None])
+
+    def cells(self, ax, r=3.3, centres=True, ec="#b4bbc4"):
+        pix = hp.query_disc(self.nside, self.c, r * self.a)
+        for p in pix:
+            ax.add_patch(Polygon(self(hp.boundaries(self.nside, p, step=8).T), closed=True, fc="none",
+                                 ec=ec, lw=0.6, zorder=1))
+        if centres:
+            cen = self(np.array(hp.pix2vec(self.nside, pix)).T)
+            ax.scatter(cen[:, 0], cen[:, 1], s=6, c="#8b939d", zorder=2)
+
+    def cell_xy(self, p):
+        return self(np.array(hp.pix2vec(self.nside, p)).T)
+
+    def finish(self, ax, half=2.75):
+        ax.set_xlim(-half * self.d, half * self.d)
+        ax.set_ylim(-half * self.d, half * self.d)
+        ax.set_aspect("equal")
+        ax.axis("off")
+
+
+def compass(ax, x, y, L):
+    arrow(ax, (x, y), (x, y + L), "#555", lw=0.8, head=5)
+    arrow(ax, (x, y), (x + L, y), "#555", lw=0.8, head=5)
+    ax.text(x, y + 1.2 * L, "N", ha="center", va="bottom", fontsize=6, color="#555")
+    ax.text(x + 1.2 * L, y, "E", ha="left", va="center", fontsize=6, color="#555")
+
+
+def panel_planar(ax, P):
+    """3x3 kernel on the (4 nside - 1) x 8 nside latitude-longitude grid, one row per ring."""
+    ns = P.nside
+    rings = np.arccos(hp.ringinfo(ns, np.arange(1, 4 * ns))[2])     # colatitude of each ring
+    edges = np.r_[0.0, (rings[1:] + rings[:-1]) / 2, np.pi]           # theta edges between rings
+    dlon = 2 * np.pi / (8 * ns)
+    lon_e = np.arange(-8, 9) * dlon + np.floor(P.ph0 / dlon) * dlon
+    r0 = np.argmin(np.abs(rings - P.th0))
+    t_lo, t_hi = edges[max(r0 - 3, 0)], edges[min(r0 + 4, len(edges) - 1)]
+
+    def merid(lon, t0, t1):
+        t = np.linspace(t0, t1, 40)
+        return P(np.stack([np.sin(t) * np.cos(lon), np.sin(t) * np.sin(lon), np.cos(t)], -1))
+
+    def paral(t, l0, l1):
+        u = np.linspace(l0, l1, 40)
+        return P(np.stack([np.sin(t) * np.cos(u), np.sin(t) * np.sin(u), np.full_like(u, np.cos(t))], -1))
+
+    P.cells(ax, centres=False, ec="#dde1e6")
+    for lon in lon_e:
+        xy = merid(lon, t_lo, t_hi)
+        ax.plot(xy[:, 0], xy[:, 1], color="#8fa9cc", lw=0.6, zorder=1.5)
+    for t in edges[max(r0 - 3, 0):min(r0 + 5, len(edges))]:
+        xy = paral(t, lon_e[0], lon_e[-1])
+        ax.plot(xy[:, 0], xy[:, 1], color="#8fa9cc", lw=0.6, zorder=1.5)
+    c0 = np.argmin(np.abs(((lon_e[:-1] + dlon / 2) - P.ph0 + np.pi) % (2 * np.pi) - np.pi))
+    for i in (-1, 0, 1):                                    # row index increases southwards
+        for j in (-1, 0, 1):
+            ta, tb = edges[r0 + i], edges[r0 + i + 1]
+            la, lb = lon_e[c0 + j], lon_e[c0 + j + 1]
+            poly = np.r_[paral(ta, la, lb), paral(tb, lb, la)]
+            ax.add_patch(Polygon(poly, fc=CMAP(NORM(W[i + 1, j + 1])), ec="white", lw=0.8, zorder=2))
+    cy = P(np.array([np.sin(rings[r0]) * np.cos(lon_e[c0] + dlon / 2),
+                     np.sin(rings[r0]) * np.sin(lon_e[c0] + dlon / 2), np.cos(rings[r0])]))[0]
+    d = P.d
+    arrow(ax, cy, cy + (0, -1.8 * d), C_I, lw=1.2, head=7)
+    arrow(ax, cy, cy + (1.8 * d, 0), C_J, lw=1.2, head=7)
+    ax.text(*(cy + (0.15 * d, -2.0 * d)), "row (south)", color=C_I, fontsize=6.5, va="top")
+    ax.text(*(cy + (1.9 * d, 0.12 * d)), "column\n(east)", color=C_J, fontsize=6.5, va="bottom")
+
+
+def panel_gauge(ax, P):
+    R = transport(P.th0, P.ph0, 0.0)
+    st = stencil_pole(P.a) @ R.T
+    xy = P(st.reshape(-1, 3))
+    k = 6
+    thk, phk = hp.vec2ang(st.reshape(-1, 3)[k])
+    nb, w = hp.get_interp_weights(P.nside, thk, phk)
+    nb, w = nb.ravel(), np.ravel(w)
+    for p, wq in zip(nb, w):
+        ax.add_patch(Polygon(P(hp.boundaries(P.nside, p, step=8).T), fc="#e7b9ad",
+                             alpha=0.3 + 0.6 * float(wq), ec=FAM["gauge"], lw=0.8, zorder=1.5))
+    nxy = P.cell_xy(nb)
+    for q in range(4):
+        ax.plot([xy[k, 0], nxy[q, 0]], [xy[k, 1], nxy[q, 1]], color=FAM["gauge"], lw=0.7, zorder=3)
+    X, Y = xy[:, 0].reshape(3, 3), xy[:, 1].reshape(3, 3)
+    for r in range(3):
+        ax.plot(X[r], Y[r], color="#8a929c", lw=0.5, zorder=3)
+        ax.plot(X[:, r], Y[:, r], color="#8a929c", lw=0.5, zorder=3)
+    ax.scatter(xy[:, 0], xy[:, 1], s=40, c=W.reshape(-1), cmap=CMAP, norm=NORM, ec="k", lw=0.5, zorder=4)
+    d = P.d
+    arrow(ax, (0, 0), (0, -1.8 * d), C_I, lw=1.2, head=7)
+    arrow(ax, (0, 0), (1.8 * d, 0), C_J, lw=1.2, head=7)
+    ax.text(0.15 * d, -2.0 * d, r"$i$ (south)", color=C_I, fontsize=6.5, va="top")
+    ax.text(1.9 * d, 0.12 * d, r"$j$ (east)", color=C_J, fontsize=6.5, va="bottom")
+
+
+def panel_graph(ax, P, alphas=None):
+    col = FAM["gcn"] if alphas is None else FAM["gat"]
+    nb = hp.get_all_neighbours(P.nside, P.th0, P.ph0)
+    nb = nb[nb >= 0]
+    nxy = P.cell_xy(nb)
+    ax.add_patch(Polygon(P(hp.boundaries(P.nside, P.p0, step=8).T), fc=col, alpha=0.15, ec=col, lw=0.8, zorder=1.5))
+    for q, (x, y) in enumerate(nxy):
+        lw = 1.6 if alphas is None else 0.4 + 14 * alphas[q]
+        ax.plot([0, x], [0, y], color=col, lw=lw, solid_capstyle="round", zorder=3, alpha=0.9)
+        if alphas is not None:
+            ax.text(1.3 * x, 1.3 * y + 0.12 * P.d, "%.2f" % alphas[q], fontsize=6, color=col, ha="center", va="center")
+    ax.scatter(nxy[:, 0], nxy[:, 1], s=22, c=col, ec="white", lw=0.5, zorder=4)
+    loop = 0.16 if alphas is None else 0.12
+    ax.add_patch(Circle((0.28 * P.d, 0.28 * P.d), loop * P.d * 1.6, fc="none", ec=col,
+                        lw=1.6 if alphas is None else 0.4 + 14 * alphas[-1], zorder=3))
+    if alphas is not None:
+        ax.text(0.28 * P.d, 0.6 * P.d, "self %.2f" % alphas[-1], fontsize=6, color=col, ha="center", va="bottom")
+    ax.scatter([0], [0], s=40, c=col, ec="k", lw=0.6, zorder=5)
+
+
+def figure0(out, ns_label=16):
+    fig = plt.figure(figsize=(10.0, 6.4))
+
+    # (0) U-Net skeleton
+    ax = fig.add_axes([0.01, 0.70, 0.98, 0.29])
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 30)
+    ax.axis("off")
+    ax.text(0.5, 28.5, "(0) Shared U-Net skeleton: only the spatial operator changes between families",
+            fontsize=9.5, fontweight="bold", va="center")
+    fams = ["planar", "gauge", "gcn", "gat"]
+
+    def block(x, y, label):
+        for k, f in enumerate(fams):
+            ax.add_patch(Rectangle((x + 1.6 * k, y), 1.6, 2.2, fc=FAM[f], ec="white", lw=0.6, zorder=3))
+        ax.add_patch(Rectangle((x, y), 6.4, 2.2, fc="none", ec="#333", lw=0.6, zorder=4))
+        ax.text(x + 3.2, y - 0.5, label, ha="center", va="top", fontsize=7, color="#444")
+        return (x, y)
+
+    down = [(15, 22.5), (23.5, 18.5), (32, 14.5), (40.5, 10.5), (49, 6.5)]
+    up = [(57.5, 10.5), (66, 14.5), (74.5, 18.5), (83, 22.5)]
+    sides = [32, 16, 8, 4, 2]
+    for (x, y), s in zip(down, sides):
+        block(x, y, "nside %d" % s)
+    for (x, y), s in zip(up, sides[-2::-1]):
+        block(x, y, "nside %d" % s)
+    path = down + up
+    for (x0, y0), (x1, y1) in zip(path[:-1], path[1:]):
+        ax.annotate("", xy=(x1, y1 + 1.1), xytext=(x0 + 6.4, y0 + 1.1),
+                    arrowprops=dict(arrowstyle="-|>", color="#333", lw=0.8, mutation_scale=7))
+    for (x0, y0), (x1, y1) in zip(down[:-1], up[::-1]):
+        ax.annotate("", xy=(x1, y1 + 1.9), xytext=(x0 + 6.4, y0 + 1.9),
+                    arrowprops=dict(arrowstyle="-|>", color="#9aa3ad", lw=0.6, ls=(0, (3, 2)), mutation_scale=6))
+    ax.text(49, 24.7, "skip connections", ha="center", fontsize=7, color="#666")
+    box = dict(boxstyle="round,pad=0.35", fc="#f3f1ec", ec="#555", lw=0.6)
+    ax.text(7.5, 23.6, "input: monthly wind\n$u_{10}, v_{10}, u_{10}^2, v_{10}^2$,\nmonth, land mask",
+            ha="center", va="center", fontsize=7, bbox=box)
+    ax.annotate("", xy=(15, 23.6), xytext=(13.2, 23.6), arrowprops=dict(arrowstyle="-|>", color="#333", lw=0.8))
+    ax.text(94.5, 23.6, "output:\nSST anomaly\n(same month)", ha="center", va="center", fontsize=7, bbox=box)
+    ax.annotate("", xy=(90.2, 23.6), xytext=(89.4, 23.6), arrowprops=dict(arrowstyle="-|>", color="#333", lw=0.8))
+    ax.text(27, 6.0, "down: HEALPix pooling\n(4 cells $\\to$ 1)", ha="center", fontsize=7, color="#444")
+    ax.text(72, 6.0, "up: HEALPix unpooling\n(1 cell $\\to$ 4)", ha="center", fontsize=7, color="#444")
+    for k, (f, name) in enumerate(zip(fams, ["planar", "gauge", "GCN", "GAT"])):
+        ax.add_patch(Rectangle((2 + 9 * k, 1.0), 1.6, 1.6, fc=FAM[f], ec="none"))
+        ax.text(4.1 + 9 * k, 1.8, name, va="center", fontsize=7)
+    ax.text(40, 1.8, "$N$ channels at every level ($N=4$ to 128: the size knob); the same pyramid "
+            "for all four families", va="center", fontsize=7, color="#444")
+
+    # (a)-(d) operators on one patch of HEALPix cells
+    P = Patch()
+    titles = [("planar", "(a) Planar CNN"), ("gauge", "(b) HEALPix gauge convolution"),
+              ("gcn", "(c) Graph convolution (GCN)"), ("gat", "(d) Graph attention (GAT)")]
+    notes = ["3$\\times$3 kernel on the $(4\\,$nside$-1)\\times8\\,$nside\nlatitude–longitude grid "
+             "(one row per ring);\neast–west spacing shrinks as cos(lat)",
+             "3$\\times$3 stencil in the tangent plane;\neach point interpolated from 4 cells\n"
+             "(shaded, for one point)",
+             "8 neighbours + the cell itself,\nfixed equal weights:\nisotropic",
+             "same neighbours, weights $\\alpha_{pq}$\ncomputed from the data (example):\nnot tied to a direction"]
+    alphas = np.array([0.22, 0.09, 0.07, 0.10, 0.01, 0.27, 0.01, 0.13, 0.10])
+    for k, ((f, t), note) in enumerate(zip(titles, notes)):
+        ax = fig.add_axes([0.01 + 0.2475 * k, 0.315, 0.235, 0.355])
+        ax.set_title(t, color=FAM[f], fontsize=9, fontweight="bold", loc="left")
+        if f == "planar":
+            panel_planar(ax, P)
+        else:
+            P.cells(ax)
+            if f == "gauge":
+                panel_gauge(ax, P)
+            else:
+                panel_graph(ax, P, None if f == "gcn" else alphas)
+        ax.text(0.5, -0.01, note, ha="center", va="top", fontsize=6.6, color=FAM[f], transform=ax.transAxes)
+        P.finish(ax, half=2.6)
+        if k == 0:
+            compass(ax, -2.35 * P.d, 1.75 * P.d, 0.45 * P.d)
+
+    # bottom row: layer equations and parameter counts
+    eqs = [(r"$y(i,j)=\sum_{a,b=-1}^{1}W_{ab}\,x(i{+}a,\,j{+}b)$", "padding: circular in longitude,\nzero at the poles",
+            r"$9\,C_{\rm in}C_{\rm out}$", "N=16: 50 k parameters"),
+           (r"$y(p)=\sum_{k=1}^{9}W_k\,\tilde x(p+\delta_k^{(g)})$",
+            r"$\tilde x$: bilinear interpolation on the sphere;" + "\n" + r"$G$ gauges: responses stacked",
+            r"$9\,C_{\rm in}C_{\rm out}$ (inputs $\times G$)", "N=16: 50 k ($G=1$) to 197 k ($G=4$)"),
+           (r"$y(p)=\sum_{q\in\{p\}\cup\mathcal{N}(p)}\hat A_{pq}\,W x(q)$",
+            r"$\hat A=D^{-1/2}(A+I)D^{-1/2}$ (fixed)", r"$C_{\rm in}C_{\rm out}$", "N=16: 6.4 k parameters"),
+           (r"$y(p)=\sum_{q}\alpha_{pq}\,W x(q)$",
+            r"$\alpha_{pq}=\mathrm{softmax}_q\,\sigma(a^{\top}[Wx_p\Vert Wx_q])$",
+            r"$C_{\rm in}C_{\rm out}+2\,C_{\rm out}$", "N=16: 6.9 k parameters")]
+    for k, (f, (e1, e2, e3, e4)) in enumerate(zip(fams, eqs)):
+        ax = fig.add_axes([0.012 + 0.2475 * k, 0.01, 0.232, 0.22])
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.axis("off")
+        ax.add_patch(Rectangle((0, 0), 1, 1, fc="#f6f5f2", ec=FAM[f], lw=1.0, transform=ax.transAxes))
+        ax.text(0.05, 0.80, e1, fontsize=8.5, va="center")
+        ax.text(0.05, 0.53, e2, fontsize=6.8, va="center", color="#333")
+        ax.text(0.05, 0.30, "weights per layer: " + e3, fontsize=6.8, va="center", color="#333")
+        ax.text(0.05, 0.12, e4, fontsize=7, va="center", color=FAM[f], fontweight="bold")
+    fig.savefig(out + ".pdf")
+    fig.savefig(out + ".png", dpi=200)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--out", default="figs")
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    figure0(os.path.join(a.out, "fig0_operators"))
     figure1(os.path.join(a.out, "fig1_gauge_transport"))
     figure2(os.path.join(a.out, "fig2_gauge_types"))

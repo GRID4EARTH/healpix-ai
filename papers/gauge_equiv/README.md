@@ -14,12 +14,14 @@ linear regression gives the skill reachable without spatial context.
 
 | Path | Content |
 |---|---|
-| `scripts/reconstruct.py` | Runner: preprocessing (train-only fits), training (epoch chosen on 2006–2015), scores on 2016–2025. Options for the controls: `--rotate`, `--rotate-roundtrip`, `--iso-squares`, `--target curl\|lap`, `--train-years`, `--nside`. |
+| `scripts/reconstruct.py` | Runner: preprocessing (train-only fits), training (epoch chosen on 2006–2015), scores on 2016–2025. Options for the controls: `--rotate`, `--rotate-roundtrip`, `--iso-squares`, `--wind-frame`, `--target curl\|lap`, `--train-years`, `--nside`. Saves the test predictions as `runs/<run>_pred_test.npy` (not stored here). |
+| `scripts/bootstrap.py` | Paired block bootstrap over the nine test years from the saved test predictions; output `bootstrap_a100.json` and `bootstrap_a100.txt`. |
+| `scripts/check_frames.py` | Checks the gauge angles used by `--wind-frame` against the rotation matrices of `healpix-analyse`. |
 | `scripts/recon_models.py`, `scripts/unet_ha.py` | Model factory; gauge, GCN and GAT U-Nets on the `healpix-analyse` layers. |
 | `scripts/skill_maps.py` | Skill maps and latitude-band R² (Fig. 5, latitude-band table). |
 | `scripts/pareto_figure.py` | Pareto figure (Fig. 4) from `pareto_agg.txt`. |
 | `scripts/main_chain.sh`, `pareto_chain.sh`, `ablation_chain.sh`, `controls_chain.sh` | The runs of the paper: test-score table, Pareto fronts, ablations, controls. |
-| `scripts/runs/` | One JSON per run (243): spec, seed, tag, parameters, learning curves, validation and test MSE (K²). |
+| `scripts/runs/` | One JSON per run (273): spec, seed, tag, parameters, learning curves, validation and test MSE (K²). |
 | `scripts/test_scores.csv`, `scripts/pareto_agg.txt` | Per-seed and per-configuration summaries of `runs/`. |
 | `scripts/e1_pareto.py` | Forecasting U-Nets of the appendix (12 months → next 12 months). |
 | `forecast/unet_runs/` | Run records of the forecasting U-Nets of the appendix (`scripts/e1_pareto.py`, N = 32 and 64, three seeds). |
@@ -28,7 +30,8 @@ linear regression gives the skill reachable without spatial context.
 
 Run tags: none = main text; `iso`, `rot`, `rt` = rotated physics and its remap control;
 `curl`, `lap` = synthetic targets; `y10`, `y20`, `y40` = shorter training records;
-`n64` = `nside` 64.
+`n64` = `nside` 64; `a100` = reruns of the main comparisons with saved test predictions
+(input of `bootstrap.py`); `isowf` = wind expressed in the frame of the kernel.
 
 ## Environment
 

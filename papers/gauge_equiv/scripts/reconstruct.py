@@ -13,7 +13,7 @@ channels u10, u10^2, v10, v10^2, ..., SST last), train 1940-01..2005-01, valid
 * score = MSE in K^2 on ocean cells, averaged per calendar month then over the 12 months.
 
 Controls: --nside, --iso-squares, --rotate, --rotate-roundtrip, --target curl|lap,
---train-years.  Model specs: heal:G<g>:N<n>[:k5|:maxpool|:l1|:cosmo|:projected_ref|
+--train-years, --wind-frame cosmo|projected_ref|pref<lon>_<lat>.  Model specs: heal:G<g>:N<n>[:k5|:maxpool|:l1|:cosmo|:projected_ref|
 :pref<lon>_<lat>], flat:N<n>, gcn:N<n>, gat:N<n>, pix.
 
     python reconstruct.py --seeds 0 1 2 --runs heal:G1:N16 flat:N16 gcn:N16 gat:N16 pix
@@ -47,6 +47,7 @@ NSIDE = 32          # --nside: input files <set>_heal_<nside>.npy
 ISO = False         # --iso-squares: u10^2 and v10^2 channels replaced by their mean (rotation invariant)
 ROTATE = False      # --rotate: the physics is rotated on the sphere (north pole -> lon 90, lat 0)
 ROUNDTRIP = False   # --rotate-roundtrip: rotated and rotated back (resampling cost, no misalignment)
+WIND_FRAME = ""     # --wind-frame: (u10, v10) expressed in the frame of that gauge type (needs ISO)
 TARGET = "sst"      # --target: sst | curl (curl of the wind) | lap (Laplacian of the wind speed^2)
 
 # rotation of the physics: R = rotation about the x axis by -90 deg, (0,0,1) -> (0,1,0)
@@ -61,6 +62,38 @@ def _frames(nside, pix):
     e = np.stack([-np.sin(ph), np.cos(ph), np.zeros_like(ph)], 1)
     nn = np.stack([-np.cos(th) * np.cos(ph), -np.cos(th) * np.sin(ph), np.sin(th)], 1)
     return n, e, nn
+
+
+def gauge_alpha(nside, gauge):
+    """Angle alpha of the kernel frame of healpix-analyse relative to the phi frame, per cell (nest).
+    Same formulas as healpix_analyse.convol._build_rotation_matrices (G = 1): the frame is the
+    (south, east) frame rotated by alpha about the outward normal."""
+    import healpy as hp
+    th, ph = hp.pix2ang(nside, np.arange(12 * nside ** 2), nest=True)
+    if gauge == "phi":
+        return np.zeros_like(th)
+    if gauge == "cosmo":
+        return np.where(th > np.pi / 2, ph, -ph)
+    lon, lat = 0.0, 0.0                                   # projected_ref default: r = (1, 0, 0)
+    if gauge.startswith("pref"):
+        lon, lat = (float(v) for v in gauge[4:].split("_"))
+    assert gauge == "projected_ref" or gauge.startswith("pref"), gauge
+    lo, la = np.radians(lon), np.radians(lat)
+    r = np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
+    e_th = np.stack([np.cos(th) * np.cos(ph), np.cos(th) * np.sin(ph), -np.sin(th)], 1)
+    e_ph = np.stack([-np.sin(ph), np.cos(ph), np.zeros_like(ph)], 1)
+    return np.arctan2(e_ph @ r, e_th @ r)
+
+
+def wind_in_frame(a, gauge):
+    """(u10, v10) (east, north) -> components along the rotated east and north of the kernel frame."""
+    K = a.shape[2]
+    al = gauge_alpha(int(round((K / 12) ** 0.5)), gauge)
+    c, s = np.cos(al).astype(np.float32), np.sin(al).astype(np.float32)
+    u, v = a[:, 0].copy(), a[:, 2].copy()
+    a[:, 0] = c * u + s * v
+    a[:, 2] = c * v - s * u
+    return a
 
 
 def rotate_fields(a, R=None):
@@ -122,6 +155,9 @@ def load_indep():
             a[:, 1] = a[:, 3] = 0.5 * (a[:, 1] + a[:, 3])
         if TARGET != "sst":
             a[:, -1] = synthetic_target(a, TARGET)
+        if WIND_FRAME:
+            assert ISO, "--wind-frame needs --iso-squares (monthly u^2, v^2 do not rotate without <uv>)"
+            S[s] = a = wind_in_frame(a, WIND_FRAME)
         if ROTATE:
             assert ISO, "--rotate needs --iso-squares (monthly u^2, v^2 do not rotate without <uv>)"
             S[s] = rotate_fields(a)
@@ -302,12 +338,13 @@ def main():
     p.add_argument("--rotate", action="store_true", help="rotate the physics (pole -> lon 90, lat 0)")
     p.add_argument("--rotate-roundtrip", action="store_true", help="rotate and rotate back: remap cost only")
     p.add_argument("--target", choices=["sst", "curl", "lap"], default="sst")
+    p.add_argument("--wind-frame", default="", help="cosmo | projected_ref | pref<lon>_<lat>: wind in that kernel frame")
     p.add_argument("--train-years", type=int, default=0, help="train on the last N years only")
     a = p.parse_args()
-    global OUT, TREND, NSIDE, ISO, ROTATE, TARGET, ROUNDTRIP
+    global OUT, TREND, NSIDE, ISO, ROTATE, TARGET, ROUNDTRIP, WIND_FRAME
     OUT = os.path.join(HERE, "runs" + ("" if a.trend == "quad" else "_" + a.trend))
     TREND, NSIDE, ISO, ROTATE, TARGET = a.trend, a.nside, a.iso_squares, a.rotate, a.target
-    ROUNDTRIP = a.rotate_roundtrip
+    ROUNDTRIP, WIND_FRAME = a.rotate_roundtrip, a.wind_frame
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     D = load_indep()
     if a.train_years:

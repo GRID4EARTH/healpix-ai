@@ -93,16 +93,44 @@ class PixelLinear(torch.nn.Module):
         return ((x[:, :6] * self.w).sum(1) + self.b)[:, None]
 
 
+class PixelMLP(torch.nn.Module):
+    """Per-pixel MLP, 7 -> N -> N -> N -> 1 with ReLU: non-linear, no spatial context and no
+    normalisation layer (nothing mixes the cells).  coords: the unit vector of the cell is
+    added to the inputs, which lets the map depend on the place as the per-pixel regression does."""
+
+    def __init__(self, N, K, coords, device):
+        super().__init__()
+        cin = 7
+        self.coords = coords
+        if coords:
+            import healpy as hp
+            nside = int(round((K / 12) ** 0.5))
+            v = np.stack(hp.pix2vec(nside, np.arange(K), nest=True)).astype(np.float32)
+            self.register_buffer("xyz", torch.as_tensor(v))
+            cin += 3
+        c = torch.nn.Conv1d
+        self.net = torch.nn.Sequential(c(cin, N, 1), torch.nn.ReLU(), c(N, N, 1), torch.nn.ReLU(),
+                                       c(N, N, 1), torch.nn.ReLU(), c(N, 1, 1))
+        self.to(device)
+
+    def forward(self, x):
+        if self.coords:
+            x = torch.cat([x, self.xyz[None].expand(x.shape[0], -1, -1)], 1)
+        return self.net(x)
+
+
 def make_model(fam, N, G, a, device, K):
     nside = int(round((K / 12) ** 0.5))
     if fam == "pix":
         return PixelLinear(K, device)
-    if a.impl == "ha" and fam in ("heal", "gcn", "gat"):
+    if fam in ("mlp", "mlpc"):
+        return PixelMLP(N, K, fam == "mlpc", device)
+    if a.impl == "ha" and fam in ("heal", "gcn", "gcns", "gat"):
         from unet_ha import UNetHA
         return UNetHA(fam, 7, 1, N, level=int(round(math.log2(nside))), n_levels=5, kernel_sz=a.kernel, n_gauges=G,
                       gauge_type=a.gauge_type, down_mode=a.down_mode, weight_norm=a.weight_norm,
                       graph_impl=a.graph_impl, device=device)
-    feats = [N] * int(round(math.log2(nside)))
+    feats = [N] * (getattr(a, "levels", 0) or int(round(math.log2(nside))))
     common = dict(in_channels=7, out_channels=1, feature_channels=feats, vars_per_t=6, time_steps=1,
                   residual_clip=1e4, tau=10.0, gate_scale=1.0, device=device)
     base = np.arange(12 * nside ** 2)

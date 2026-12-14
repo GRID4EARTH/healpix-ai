@@ -14,6 +14,7 @@ The GCN and GAT layers are those of Healpix_UNET (plain PyTorch), unchanged.
 """
 
 import math
+import os
 
 import numpy as np
 import torch
@@ -31,6 +32,34 @@ def _groups(c, gmax):
     return g
 
 
+def _turned_phi(alpha_of):
+    """Context manager: HealPixConv built inside uses the phi frame turned, at each cell, by
+    alpha_of(theta, phi) about the outward normal (from the local south towards the local east).
+    healpix-analyse has no such gauge type, so its rotation builder is wrapped for the time of
+    the construction; the caller must pass cache_dir=None, the cache key knowing only phi."""
+    import contextlib
+
+    import healpix_analyse.convol as C
+
+    @contextlib.contextmanager
+    def cm():
+        orig = C._build_rotation_matrices
+
+        def turned(th, ph, G, gauge_type, device, dtype, ref_direction=None):
+            R = orig(th, ph, G, "phi", device, dtype, ref_direction=None)             # [K, G, 3, 3]
+            al = torch.as_tensor(alpha_of(np.asarray(th, float), np.asarray(ph, float)), device=device, dtype=dtype)
+            c, s, z, o = torch.cos(al), torch.sin(al), torch.zeros_like(al), torch.ones_like(al)
+            Rz = torch.stack([torch.stack([c, -s, z], -1), torch.stack([s, c, z], -1),
+                              torch.stack([z, z, o], -1)], -2)                       # [K, 3, 3]
+            return torch.matmul(R, Rz[:, None])
+        C._build_rotation_matrices = turned
+        try:
+            yield
+        finally:
+            C._build_rotation_matrices = orig
+    return cm()
+
+
 class SharedGaugeConv(nn.Module):
     """HealPixConv with one kernel shared by its G gauges, no bias: [B,Cin,K] -> [B,G*Cout,K]."""
 
@@ -41,8 +70,15 @@ class SharedGaugeConv(nn.Module):
         if gauge_type.startswith("pref"):           # projected_ref towards (lon, lat) in degrees
             lon, lat = (float(v) for v in gauge_type[4:].split("_"))
             gauge_type, sing = "projected_ref", (lon, lat)
-        geo = HealPixConv(level, cin, cout, kernel_sz=kernel_sz, n_gauges=self.G,
-                          gauge_type=gauge_type, singularity_lonlat=sing, device=device)
+        if gauge_type[:3] in ("rot", "lat"):         # rot<deg>: constant turn; lat<deg>: <deg> * cos(theta)
+            amp = math.radians(float(gauge_type[3:]))
+            f = (lambda th, ph: np.full_like(th, amp)) if gauge_type[:3] == "rot" else (lambda th, ph: amp * np.cos(th))
+            with _turned_phi(f):
+                geo = HealPixConv(level, cin, cout, kernel_sz=kernel_sz, n_gauges=self.G, gauge_type="phi",
+                                  device=device, cache_dir=None)   # never the cached phi geometry
+        else:
+            geo = HealPixConv(level, cin, cout, kernel_sz=kernel_sz, n_gauges=self.G,
+                              gauge_type=gauge_type, singularity_lonlat=sing, device=device)
         self.weight = nn.Parameter(geo.weight.detach()[:1].clone())     # [1, Cin, Cout, P], Kaiming
         geo.weight.requires_grad_(False); geo.bias.requires_grad_(False)   # frozen, unused: geometry only
         self.geo = geo                                                 # geometry buffers only
@@ -69,6 +105,20 @@ class GaugeDoubleConv(nn.Module):
         return F.relu(self.n2(self.c2(x)), inplace=True)
 
 
+class SelfGCN(nn.Module):
+    """GCN with a separate weight for the cell: Y = X W0 + A_hat X W1 (isotropic, no orientation).
+    With W0 = -W1 it is a graph Laplacian, which the plain GCN layer Y = A_hat X W cannot form."""
+
+    def __init__(self, level, cin, cout):
+        super().__init__()
+        from healpix_analyse import HealPixGCN
+        self.agg = HealPixGCN(level, cin, cout)
+        self.self_w = nn.Conv1d(cin, cout, 1, bias=False)
+
+    def forward(self, x):
+        return self.agg(x) + self.self_w(x)
+
+
 class FusedGraphDoubleConv(nn.Module):
     """(HealPixGCN | HealPixGAT -> GroupNorm(4) -> ReLU) x 2, as GraphDoubleConv / DoubleGATBlock,
     with the fused healpix-analyse layers on the true 9-cell HEALPix neighbourhood."""
@@ -76,7 +126,8 @@ class FusedGraphDoubleConv(nn.Module):
     def __init__(self, kind, level, cin, cout, device):
         super().__init__()
         from healpix_analyse import HealPixGAT, HealPixGCN
-        mk = (lambda a, b: HealPixGCN(level, a, b)) if kind == "gcn" else (lambda a, b: HealPixGAT(level, a, b))
+        mk = {"gcn": lambda a, b: HealPixGCN(level, a, b), "gcns": lambda a, b: SelfGCN(level, a, b),
+              "gat": lambda a, b: HealPixGAT(level, a, b)}[kind]
         self.l1, self.l2 = mk(cin, cout).to(device), mk(cout, cout).to(device)
         g = 4
         while g > 1 and cout % g:
@@ -103,7 +154,7 @@ class UNetHA(nn.Module):
             if family == "heal":
                 return GaugeDoubleConv(lv[i], cin, cout, kernel_sz, G, gauge_type, device)
             nside = 2 ** lv[i]
-            if graph_impl == "fused" and family in ("gcn", "gat"):
+            if graph_impl == "fused" and family in ("gcn", "gcns", "gat"):
                 return FusedGraphDoubleConv(family, lv[i], cin, cout, device)
             if family == "gcn":
                 from UNetSST_HealpixGCN import GraphDoubleConv, build_healpix_adjacency

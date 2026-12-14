@@ -12,9 +12,15 @@ channels u10, u10^2, v10, v10^2, ..., SST last), train 1940-01..2005-01, valid
   100 epochs, epoch with the lowest validation MSE kept, scores on the test years;
 * score = MSE in K^2 on ocean cells, averaged per calendar month then over the 12 months.
 
+* scores also written for the unclipped anomaly in K over the same 108 months (see scores()).
+
 Controls: --nside, --iso-squares, --rotate, --rotate-roundtrip, --target curl|lap,
---train-years, --wind-frame cosmo|projected_ref|pref<lon>_<lat>.  Model specs: heal:G<g>:N<n>[:k5|:maxpool|:l1|:cosmo|:projected_ref|
-:pref<lon>_<lat>], flat:N<n>, gcn:N<n>, gat:N<n>, pix.
+--train-years, --wind-frame cosmo|projected_ref|pref<lon>_<lat>, --trend quad|lin|none|global.
+Model specs: heal:G<g>:N<n>[:k5|:maxpool|:l1|:cosmo|:projected_ref|:pref<lon>_<lat>|:rot<deg>|
+:lat<deg>], flat:N<n>[:L<levels>], gcn:N<n>, gcns:N<n> (GCN with a separate weight for the cell),
+gat:N<n>, mlp:N<n> and mlpc:N<n> (per-pixel MLP, without / with the cell coordinates), pix.
+rot<deg>: the phi frame turned by a constant angle; lat<deg>: turned by <deg> * cos(colatitude),
+a frame that varies smoothly with latitude and is not aligned with the local east.
 
     python reconstruct.py --seeds 0 1 2 --runs heal:G1:N16 flat:N16 gcn:N16 gat:N16 pix
 """
@@ -74,6 +80,10 @@ def gauge_alpha(nside, gauge):
         return np.zeros_like(th)
     if gauge == "cosmo":
         return np.where(th > np.pi / 2, ph, -ph)
+    if gauge.startswith("rot"):
+        return np.full_like(th, np.radians(float(gauge[3:])))
+    if gauge.startswith("lat"):
+        return np.radians(float(gauge[3:])) * np.cos(th)
     lon, lat = 0.0, 0.0                                   # projected_ref default: r = (1, 0, 0)
     if gauge.startswith("pref"):
         lon, lat = (float(v) for v in gauge[4:].split("_"))
@@ -173,7 +183,12 @@ def load_indep():
     model = lambda x, A, B, C_: 289.0 + C_ + A * np.exp(1e-4 * B * x)
     tr = S["train"][:65 * 12].astype(np.float64)
     prm, _ = curve_fit(model, np.arange(65 * 12), np.mean(tr[:, -1][:, m], 1), p0=[0.0, 2.0, 1.0])
-    REG = lambda yr: [yr.astype(float), yr ** 2 / 100.0, np.ones_like(yr, dtype=float)]  # quadratic trend
+    one = lambda yr: np.ones_like(yr, dtype=float)
+    REG = {"quad": lambda yr: [yr.astype(float), yr ** 2 / 100.0, one(yr)],      # per (month, cell)
+           "lin": lambda yr: [yr.astype(float), one(yr)],
+           "none": lambda yr: [one(yr)],                                          # monthly climatology only
+           "global": lambda yr: [one(yr)]}[TREND]                                 # + global trend, below
+    nreg = len(REG(np.arange(2)))
     xx = np.vstack(REG(np.arange(65)))
     sm = tr.reshape(65, 12, C, -1)
     coef = np.einsum("ij,jklm->iklm", np.linalg.pinv(xx @ xx.T),
@@ -184,10 +199,19 @@ def load_indep():
         yr, mo = t // 12, t % 12
         reg = np.stack(REG(yr))                                                          # [3, T]
         fit = np.zeros(a.shape, np.float32)
-        for i in range(3):
+        for i in range(nreg):
             fit += reg[i][:, None, None] * coef[i][mo]
         anom[s] = (a - fit).astype(np.float32)
         del fit
+    if TREND == "global":      # one quadratic trend per channel, fitted on the train global mean
+        tt = lambda s: (np.arange(anom[s].shape[0]) + start[s]) / 12.0
+        A = lambda t: np.stack([np.ones_like(t), t, t ** 2 / 100.0], 1)
+        for k in range(C):
+            ok = np.isfinite(anom["train"][:, k]).all(0) & (m if k == C - 1 else True)
+            g = anom["train"][:65 * 12, k][:, ok].astype(np.float64).mean(1)
+            c = np.linalg.lstsq(A(tt("train")[:65 * 12]), g, rcond=None)[0]
+            for s in anom:
+                anom[s][:, k] -= (A(tt(s)) @ c).astype(np.float32)[:, None]
     del S, tr, sm
     srt, ppf = [], []
     for k in range(C):
@@ -198,7 +222,8 @@ def load_indep():
     q = np.linspace(0, srt[-1].size - 1, 20001).astype(np.int64)     # light inverse table: fast scoring
     pq, sq = ppf[-1][q], srt[-1][q]
     inv = lambda z: np.interp(z, pq, sq)
-    out = dict(mask=ocean_mask, inv=inv, var={})
+    out = dict(mask=ocean_mask, inv=inv, var={}, clip=(float(sq[0]), float(sq[-1])),
+               raw={s: anom[s][:, -1].copy() for s in ("valid", "test")})    # unclipped anomaly, K
     for s, a in anom.items():
         g = np.stack([np.interp(a[:, k], srt[k], ppf[k]).astype(np.float32) for k in range(C)], 1)
         g[~np.isfinite(a)] = 0.0
@@ -224,6 +249,28 @@ def mse_pred(P, Tr, inv, mask, t0m=0):
     return float(np.mean(acc / cnt))
 
 
+def scores(P, raw, inv, mask, clip):
+    """Scores of a prediction P [T, K] (anamorphosed) against the UNCLIPPED anomaly raw [T, K] in K,
+    on the ocean cells and the months 1..T-1 scored by mse_pred (the same sample everywhere).
+    mse: mean squared error; r2: 1 - mse / variance of the truth about its mean; ss0: skill
+    against a zero anomaly; bias2 + fluct = mse, the squared time-mean error per cell and the
+    variance in time of the error per cell (the error once the test-period mean is removed);
+    r2_fluct: fluct against the variance in time of the truth; clip_frac, clip_var_frac: share
+    of the truth values outside the train extremes and of the truth power they carry."""
+    m = mask > 0
+    y = raw[1:][:, m].astype(np.float64)
+    e = inv(P[1:][:, m]).astype(np.float64) - y
+    mse = float(np.mean(e ** 2))
+    bias2 = float(np.mean(e.mean(0) ** 2))
+    fluct = float(np.mean(e.var(0)))
+    yc = np.clip(y, clip[0], clip[1])
+    return dict(mse=mse, var=float(y.var()), r2=float(1 - mse / y.var()), ss0=float(1 - mse / np.mean(y ** 2)),
+                bias2=bias2, fluct=fluct, var_fluct=float(np.mean(y.var(0))),
+                r2_fluct=float(1 - fluct / np.mean(y.var(0))), mse_clipped_target=float(np.mean((e + y - yc) ** 2)),
+                clip_frac=float(np.mean(y != yc)), clip_var_frac=float(np.mean((y - yc) ** 2) / np.mean(y ** 2)),
+                months=int(y.shape[0]), cells=int(y.shape[1]))
+
+
 def build(spec, device):
     f = spec.split(":")
     fam = f[0]
@@ -231,7 +278,7 @@ def build(spec, device):
     G = next((int(v[1:]) for v in f[1:] if v.startswith("G")), 1)
     N = next((int(v[1:]) for v in f[1:] if v.startswith("N")), 8)
     a = SimpleNamespace(impl="ha", kernel=3, gauge_type="phi", down_mode="smooth", weight_norm="l2",
-                        graph_impl="fused")
+                        graph_impl="fused", levels=0)
     for v in f[1:]:
         if v.startswith("k"):
             a.kernel = int(v[1:])
@@ -239,8 +286,10 @@ def build(spec, device):
             a.down_mode = v
         elif v in ("l1", "l2"):
             a.weight_norm = v
-        elif v in ("phi", "cosmo", "projected_ref", "two_ref") or v.startswith("pref"):
+        elif v in ("phi", "cosmo", "projected_ref", "two_ref") or v[:3] in ("rot", "lat") or v.startswith("pref"):
             a.gauge_type = v
+        elif v[0] == "L" and v[1:].isdigit():
+            a.levels = int(v[1:])
     return make_model(fam, N, G, a, device, 12 * NSIDE ** 2)
 
 
@@ -257,7 +306,7 @@ def run(spec, seed, D, a, device):
     np.random.seed(seed)
     model = build(spec, device)
     n_par = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    lr = a.lr if a.lr else (1e-3 if spec.split(":")[0] in ("gcn", "gat") else 2e-3)
+    lr = a.lr if a.lr else (1e-3 if spec.split(":")[0] in ("gcn", "gcns", "gat") else 2e-3)
     opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=a.weight_decay)
     X = torch.as_tensor(xt, device=device); Y = torch.as_tensor(yt, device=device)
     Xv = torch.as_tensor(xv, device=device); Yv = torch.as_tensor(yv, device=device)
@@ -312,6 +361,8 @@ def run(spec, seed, D, a, device):
         Ps = predict(torch.as_tensor(xs, device=device))[:, 0].cpu().numpy()
         res.update(mse_pred_test=mse_pred(Ps, ys[:, 0], inv, mask, ms), var_test_K2=D["var"]["test"])
         res["r2_test"] = 1 - res["mse_pred_test"] / res["var_test_K2"]
+        res["scores_test"] = scores(Ps, D["raw"]["test"], inv, mask, D["clip"])
+        res["trend"] = TREND
         os.makedirs(OUT, exist_ok=True)
         np.save(os.path.join(OUT, name + "_pred_test.npy"), Ps.astype(np.float16))
     os.makedirs(OUT, exist_ok=True)
@@ -332,7 +383,9 @@ def main():
     p.add_argument("--lr", type=float, default=0.0, help="0: 2e-3, 1e-3 for gcn/gat")
     p.add_argument("--weight-decay", type=float, default=1e-3)
     p.add_argument("--tag", default="")
-    p.add_argument("--trend", choices=["quad"], default="quad", help="trend removed per (month, cell)")
+    p.add_argument("--trend", choices=["quad", "lin", "none", "global"], default="quad",
+                   help="trend removed per (month, cell): quadratic, linear, none (climatology), or "
+                        "climatology plus one global quadratic trend per channel")
     p.add_argument("--nside", type=int, default=32, help="inputs <set>_heal_<nside>.npy")
     p.add_argument("--iso-squares", action="store_true", help="u10^2, v10^2 -> their mean")
     p.add_argument("--rotate", action="store_true", help="rotate the physics (pole -> lon 90, lat 0)")

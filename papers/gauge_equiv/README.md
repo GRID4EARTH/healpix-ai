@@ -16,7 +16,9 @@ linear regression gives the skill reachable without spatial context.
 |---|---|
 | `scripts/reconstruct.py` | Runner: preprocessing (train-only fits), training (epoch chosen on 2006–2015), scores on 2016–2025. Options for the controls: `--rotate`, `--rotate-roundtrip`, `--iso-squares`, `--wind-frame`, `--target curl\|lap`, `--train-years`, `--nside`. Saves the test predictions as `runs/<run>_pred_test.npy` (not stored here). |
 | `scripts/bootstrap.py` | Paired block bootstrap over the nine test years from the saved test predictions; output `bootstrap_a100.json` and `bootstrap_a100.txt`. |
-| `scripts/check_frames.py` | Checks the gauge angles used by `--wind-frame` against the rotation matrices of `healpix-analyse`. |
+| `scripts/check_frames.py` | Checks the gauge angles used by `--wind-frame` against the rotation matrices of `healpix-analyse`, and the turned frames `rot<deg>` / `lat<deg>`. |
+| `scripts/review_scores.py` | Revision (Dec. 2026): scores of every run with saved predictions on the unclipped anomaly (R², split into time-mean error and fluctuations, R² of the fluctuations) and the paired block bootstrap of the revised tables; output `review_scores.json`. `rescore.py` does the scores alone for one tag. |
+| `scripts/ge_review.sbatch` | Slurm array of the revision runs: trend removal (`--trend lin|none|global`), GCN with a cell weight (`gcns`), graph networks at 300 epochs, turned frames, per-pixel MLPs (`mlp`, `mlpc`), planar network at equal depth at `nside` 64 (`flat:N16:L5`). |
 | `scripts/recon_models.py`, `scripts/unet_ha.py` | Model factory; gauge, GCN and GAT U-Nets on the `healpix-analyse` layers. |
 | `scripts/skill_maps.py` | Skill maps and latitude-band R² (Fig. 5, latitude-band table). |
 | `scripts/pareto_figure.py` | Pareto figure (Fig. 4) from `pareto_agg.txt`. |

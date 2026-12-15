@@ -1,7 +1,7 @@
 """Figures 1 to 3 of the paper: the four operators and the gauge convolution on HEALPix.
 
-Fig. 1  (fig0_operators) The shared U-Net skeleton and the four spatial operators (planar,
-        gauge, GCN, GAT), each drawn on the same patch of HEALPix cells (nside 8, 33N 30W).
+Fig. 1  (fig0_operators) The shared U-Net backbone and the four spatial operators (planar,
+        local-frame, GCN, GAT), each drawn on the same patch of HEALPix cells (nside 8, 33N 30W).
 Fig. 2  A 3x3 kernel is defined once in the tangent plane at the North Pole (a), carried to
         every cell by R_tot = R_gauge(alpha) R_z(phi) R_y(theta) (b), and each transported
         stencil point is read by the bilinear interpolation of healpy: two cells on each of the
@@ -487,12 +487,12 @@ def panel_graph(ax, P, alphas=None):
 def figure0(out, ns_label=16):
     fig = plt.figure(figsize=(10.0, 6.4))
 
-    # (0) U-Net skeleton
+    # (0) U-Net backbone
     ax = fig.add_axes([0.01, 0.70, 0.98, 0.29])
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 30)
     ax.axis("off")
-    ax.text(0.5, 28.5, "(0) Shared U-Net skeleton: only the spatial operator changes between families",
+    ax.text(0.5, 28.5, "(0) Shared U-Net backbone: only the spatial operator and its resampling change between families",
             fontsize=9.5, fontweight="bold", va="center")
     fams = ["planar", "gauge", "gcn", "gat"]
 
@@ -519,14 +519,14 @@ def figure0(out, ns_label=16):
                     arrowprops=dict(arrowstyle="-|>", color="#9aa3ad", lw=0.6, ls=(0, (3, 2)), mutation_scale=6))
     ax.text(49, 24.7, "skip connections", ha="center", fontsize=7, color="#666")
     box = dict(boxstyle="round,pad=0.35", fc="#f3f1ec", ec="#555", lw=0.6)
-    ax.text(7.5, 23.6, "input: monthly wind\n$u_{10}, v_{10}, u_{10}^2, v_{10}^2$,\nmonth, land mask",
+    ax.text(7.5, 23.6, "input: monthly wind\n$u_{10}, v_{10}, \\tilde u_{10}, \\tilde v_{10}$,\nmonth, land mask",
             ha="center", va="center", fontsize=7, bbox=box)
     ax.annotate("", xy=(15, 23.6), xytext=(13.2, 23.6), arrowprops=dict(arrowstyle="-|>", color="#333", lw=0.8))
     ax.text(94.5, 23.6, "output:\nSST anomaly\n(same month)", ha="center", va="center", fontsize=7, bbox=box)
     ax.annotate("", xy=(90.2, 23.6), xytext=(89.4, 23.6), arrowprops=dict(arrowstyle="-|>", color="#333", lw=0.8))
     ax.text(27, 6.0, "down: HEALPix pooling\n(4 cells $\\to$ 1)", ha="center", fontsize=7, color="#444")
     ax.text(72, 6.0, "up: HEALPix unpooling\n(1 cell $\\to$ 4)", ha="center", fontsize=7, color="#444")
-    for k, (f, name) in enumerate(zip(fams, ["planar", "gauge", "GCN", "GAT"])):
+    for k, (f, name) in enumerate(zip(fams, ["planar", "local-frame", "GCN", "GAT"])):
         ax.add_patch(Rectangle((2 + 9 * k, 1.0), 1.6, 1.6, fc=FAM[f], ec="none"))
         ax.text(4.1 + 9 * k, 1.8, name, va="center", fontsize=7)
     ax.text(40, 1.8, "$N$ channels at every level ($N=4$ to 128: the size knob); the same pyramid "
@@ -534,7 +534,7 @@ def figure0(out, ns_label=16):
 
     # (a)-(d) operators on one patch of HEALPix cells
     P = Patch()
-    titles = [("planar", "(a) Planar CNN"), ("gauge", "(b) HEALPix gauge convolution"),
+    titles = [("planar", "(a) Planar CNN"), ("gauge", "(b) Local-frame convolution"),
               ("gcn", "(c) Graph convolution (GCN)"), ("gat", "(d) Graph attention (GAT)")]
     notes = ["3$\\times$3 kernel on the $(4\\,$nside$-1)\\times8\\,$nside\nlatitude–longitude grid "
              "(one row per ring);\neast–west spacing shrinks as cos(lat)",

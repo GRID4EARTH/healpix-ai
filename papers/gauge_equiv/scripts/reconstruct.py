@@ -50,7 +50,8 @@ def idx_amp(x):
 
 TREND = "quad"
 NSIDE = 32          # --nside: input files <set>_heal_<nside>.npy
-ISO = False         # --iso-squares: u10^2 and v10^2 channels replaced by their mean (rotation invariant)
+ISO = False         # --iso-squares: the RMS channels u~10, v~10 both replaced by their arithmetic mean
+                    # (nearly, not exactly, rotation invariant; the exact invariant is u~10^2 + v~10^2)
 ROTATE = False      # --rotate: the physics is rotated on the sphere (north pole -> lon 90, lat 0)
 ROUNDTRIP = False   # --rotate-roundtrip: rotated and rotated back (resampling cost, no misalignment)
 WIND_FRAME = ""     # --wind-frame: (u10, v10) expressed in the frame of that gauge type (needs ISO)
@@ -131,7 +132,8 @@ def rotate_fields(a, R=None):
 
 def synthetic_target(a, kind):
     """target computed from the wind of the same month (physics frame), NaN on land.
-    curl: curl of (u10, v10) (B mode of the spin-1 field); lap: Laplacian of u10^2 + v10^2."""
+    curl: curl of (u10, v10) (B mode of the spin-1 field); lap: Laplacian of u~10 + v~10, the sum of
+    the monthly RMS channels 1 and 3 (not invariant under a rotation of the wind)."""
     import healpy as hp
     K = a.shape[2]
     nside = int(round((K / 12) ** 0.5))
@@ -166,10 +168,10 @@ def load_indep():
         if TARGET != "sst":
             a[:, -1] = synthetic_target(a, TARGET)
         if WIND_FRAME:
-            assert ISO, "--wind-frame needs --iso-squares (monthly u^2, v^2 do not rotate without <uv>)"
+            assert ISO, "--wind-frame needs --iso-squares (monthly RMS u~, v~ do not rotate without <uv>)"
             S[s] = a = wind_in_frame(a, WIND_FRAME)
         if ROTATE:
-            assert ISO, "--rotate needs --iso-squares (monthly u^2, v^2 do not rotate without <uv>)"
+            assert ISO, "--rotate needs --iso-squares (monthly RMS u~, v~ do not rotate without <uv>)"
             S[s] = rotate_fields(a)
         if ROUNDTRIP:
             assert ISO, "--rotate-roundtrip needs --iso-squares"
@@ -387,7 +389,7 @@ def main():
                    help="trend removed per (month, cell): quadratic, linear, none (climatology), or "
                         "climatology plus one global quadratic trend per channel")
     p.add_argument("--nside", type=int, default=32, help="inputs <set>_heal_<nside>.npy")
-    p.add_argument("--iso-squares", action="store_true", help="u10^2, v10^2 -> their mean")
+    p.add_argument("--iso-squares", action="store_true", help="RMS channels u~10, v~10 -> their arithmetic mean")
     p.add_argument("--rotate", action="store_true", help="rotate the physics (pole -> lon 90, lat 0)")
     p.add_argument("--rotate-roundtrip", action="store_true", help="rotate and rotate back: remap cost only")
     p.add_argument("--target", choices=["sst", "curl", "lap"], default="sst")

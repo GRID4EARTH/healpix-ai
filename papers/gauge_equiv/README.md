@@ -6,8 +6,8 @@ Temperature from the Wind* (Delouis, Odaka, Tétaud; in preparation for *Artific
 Intelligence for the Earth Systems*, AMS).
 
 The test: reconstruct the monthly ERA5 SST anomaly on HEALPix (`nside` 32) from the
-10 m wind of the same month. U-Nets with one skeleton differ only by their spatial
-operator: local-frame HEALPix convolution (1, 2 or 4 gauges), planar convolution
+10 m wind of the same month. U-Nets with a common backbone differ by their spatial
+operator and its resampling: local-frame HEALPix convolution (1, 2 or 4 gauges), planar convolution
 on a latitude–longitude grid, isotropic GCN and GAT on the HEALPix mesh; a per-pixel
 linear regression gives the skill reachable without spatial context.
 
@@ -19,10 +19,12 @@ linear regression gives the skill reachable without spatial context.
 | `scripts/bootstrap.py` | Paired block bootstrap over the nine test years from the saved test predictions; output `bootstrap_a100.json` and `bootstrap_a100.txt`. |
 | `scripts/check_frames.py` | Checks the gauge angles used by `--wind-frame` against the rotation matrices of `healpix-analyse`, and the turned frames `rot<deg>` / `lat<deg>`. |
 | `scripts/review_scores.py` | Revision (Dec. 2026): scores of every run with saved predictions on the unclipped anomaly (R², split into time-mean error and fluctuations, R² of the fluctuations) and the paired block bootstrap of the revised tables; output `review_scores.json`. `rescore.py` does the scores alone for one tag. |
+| `scripts/ge_review3.sbatch` | Third review (Dec. 2026): `clip_check.py` and Fig. 4 rebuilt by `skill_maps.py`. |
 | `scripts/ge_review2.sbatch` | Second review (Dec. 2026): GCN with a cell weight, GAT, frame turned by 90° cos(colatitude) and per-pixel MLP with position under the global trend (`--trend global`), then `review_scores.py`. |
 | `scripts/ge_review.sbatch` | Slurm array of the revision runs: trend removal (`--trend lin|none|global`), GCN with a cell weight (`gcns`), graph networks at 300 epochs, turned frames, per-pixel MLPs (`mlp`, `mlpc`), planar network at equal depth at `nside` 64 (`flat:N16:L5`). |
 | `scripts/recon_models.py`, `scripts/unet_ha.py` | Model factory; gauge, GCN and GAT U-Nets on the `healpix-analyse` layers. |
-| `scripts/skill_maps.py` | Skill maps and latitude-band skill (Fig. 4, latitude-band table). |
+| `scripts/skill_maps.py` | Skill maps and latitude-band skill S0 from the A100 reruns, against the unclipped anomaly (Fig. 4, Table S2). |
+| `scripts/clip_check.py` | Where and when the test anomaly leaves the range of the training anomalies (the clipping of section 4b), and the share of the MSE it carries; output `clip_check.json`. |
 | `scripts/pareto_figure.py` | Pareto figure (Fig. 3) from `pareto_agg.txt`. |
 | `scripts/frames_figure.py` | Frame figure (Fig. 5) from `review_scores.json`: skill on the fluctuations versus the turn of the frame, and skill by latitude band. |
 | `scripts/main_chain.sh`, `pareto_chain.sh`, `ablation_chain.sh`, `controls_chain.sh` | The runs of the paper: test-score table, Pareto fronts, ablations, controls. |

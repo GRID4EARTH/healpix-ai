@@ -36,13 +36,16 @@ GROUPS = [   # (label, directory, tag, options that change the target)
     ("e1_iso", E1, "iso", {}), ("e1_n64", E1, "n64", {"NSIDE": 64}),
     ("e1_rot", E1, "rot", {"ISO": True, "ROTATE": True}), ("e1_rt", E1, "rt", {"ISO": True, "ROUNDTRIP": True}),
     ("e1_y10", E1, "y10", {}), ("e1_y20", E1, "y20", {}), ("e1_y40", E1, "y40", {}),
+    # after the fix of the wind rotation on the mirrored grids (reconstruct.MIRROR), garoupe T4
+    ("rot2", "runs", "rot2", {"ISO": True, "ROTATE": True}), ("isowf2", "runs", "isowf2", {}),
 ]
 PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:gcn_N32", "heal_G1_N16:gat_N32",
                   "heal_G1_N16:heal_G1_N16_rot45", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16",
                   "heal_G1_N16:heal_G2_N16", "heal_G1_N16:heal_G4_N8", "gcns_N16:gcn_N16", "heal_G1_N16:mlpc_N64"],
          "trend_lin": ["heal_G1_N16:flat_N16"], "trend_none": ["heal_G1_N16:flat_N16"],
          "trend_global": ["heal_G1_N16:flat_N16", "heal_G1_N16:gcns_N16", "heal_G1_N16:gat_N16",
-                          "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16", "heal_G1_N16:mlpc_N64"], "n64": ["heal_G1_N16:flat_N16", "heal_G1_N16:flat_N16_L5"]}
+                          "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16", "heal_G1_N16:mlpc_N64"], "n64": ["heal_G1_N16:flat_N16", "heal_G1_N16:flat_N16_L5"],
+         "rot2": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0:heal_G1_N16", "heal_G1_N16_pref90_0:flat_N16"]}
 BANDS = [("|lat|<10", 0, 10), ("10-30", 10, 30), ("30-60", 30, 60), (">60", 60, 90)]
 DEFAULT = dict(TREND="quad", NSIDE=32, ISO=False, ROTATE=False, ROUNDTRIP=False, WIND_FRAME="", TARGET="sst")
 

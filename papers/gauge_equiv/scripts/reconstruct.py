@@ -57,6 +57,13 @@ ROUNDTRIP = False   # --rotate-roundtrip: rotated and rotated back (resampling c
 WIND_FRAME = ""     # --wind-frame: (u10, v10) expressed in the frame of that gauge type (needs ISO)
 TARGET = "sst"      # --target: sst | curl (curl of the wind) | lap (Laplacian of the wind speed^2)
 
+# The input grids are a mirror image of the Earth: data_prep stores phi = -longitude (it reads the
+# ERA5 column at 2 pi - phi), so the geographic east is -e_phi there, while north is still -e_theta.
+# u10 is therefore the component of the wind along -e_phi. Every rotation of the wind vector below
+# takes this into account (MIRROR); before the fix of December 2026 it assumed u10 along +e_phi,
+# which turned the wind by the opposite angle (runs tagged rot and isowf; reruns rot2 and isowf2).
+MIRROR = True
+
 # rotation of the physics: R = rotation about the x axis by -90 deg, (0,0,1) -> (0,1,0)
 ROT = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
 
@@ -97,9 +104,13 @@ def gauge_alpha(nside, gauge):
 
 
 def wind_in_frame(a, gauge):
-    """(u10, v10) (east, north) -> components along the rotated east and north of the kernel frame."""
+    """(u10, v10) (east, north) -> components along the rotated east and north of the kernel frame.
+    The kernel frame is the (e_theta, e_phi) frame turned by alpha about the outward normal; with
+    the mirrored grids (MIRROR) east = -e_phi, so the turn seen from (east, north) is -alpha."""
     K = a.shape[2]
     al = gauge_alpha(int(round((K / 12) ** 0.5)), gauge)
+    if MIRROR:
+        al = -al
     c, s = np.cos(al).astype(np.float32), np.sin(al).astype(np.float32)
     u, v = a[:, 0].copy(), a[:, 2].copy()
     a[:, 0] = c * u + s * v
@@ -110,7 +121,8 @@ def wind_in_frame(a, gauge):
 def rotate_fields(a, R=None):
     """[T, C, K] fields of the physics -> the same physics rotated by ROT, sampled on the grid.
     Nearest-cell remap; channels 0 and 2 (u10, v10) are a vector, rotated with the frame;
-    the other channels are scalars (needs ISO for channels 1 and 3)."""
+    the other channels are scalars (needs ISO for channels 1 and 3). With the mirrored grids
+    (MIRROR) the vector is -u10 e_phi + v10 north, hence the sign of the cross terms."""
     import healpy as hp
     K = a.shape[2]
     nside = int(round((K / 12) ** 0.5))
@@ -123,6 +135,8 @@ def rotate_fields(a, R=None):
     es_r, ns_r = es @ R.T, ns @ R.T               # physics east / north carried to the grid
     cuu, cvu = (es_r * e).sum(1), (ns_r * e).sum(1)
     cun, cvn = (es_r * nn).sum(1), (ns_r * nn).sum(1)
+    if MIRROR:                                    # east = -e_phi on both grids
+        cvu, cun = -cvu, -cun
     out = a[:, :, src].copy()
     u, v = a[:, 0][:, src], a[:, 2][:, src]
     out[:, 0] = cuu * u + cvu * v
@@ -132,7 +146,9 @@ def rotate_fields(a, R=None):
 
 def synthetic_target(a, kind):
     """target computed from the wind of the same month (physics frame), NaN on land.
-    curl: curl of (u10, v10) (B mode of the spin-1 field); lap: Laplacian of u~10 + v~10, the sum of
+    curl: B mode of the spin-1 field (v_theta, v_phi) = (-v10, u10) on the stored grid; since the
+    grids are mirrored (MIRROR), this is an oriented first derivative of the wind that differs
+    from its vorticity by the sign of the d(v10)/d(longitude) term (kept as is: Table 4); lap: Laplacian of u~10 + v~10, the sum of
     the monthly RMS channels 1 and 3 (not invariant under a rotation of the wind)."""
     import healpy as hp
     K = a.shape[2]

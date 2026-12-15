@@ -64,7 +64,8 @@ mean squares of the wind components, and projected onto HEALPix by the data cell
 `data_prep/CNN_ecmwf-HEAL.ipynb` (bicubic spline at the cell centres for the wind, mean
 over the cell for the SST, land from GEBCO): set `nside = 32` (or 64) in its third cell,
 point `data_path` to the folder holding `era5_monthly_means.zarr` and `gebco_2048.fits`
-(GEBCO elevation on HEALPix `nside` 2048), and run the cells up to the `np.save` of
+(elevation of the GEBCO_2025 grid, doi:10.5285/37c52e96-24ea-67ce-e063-7086abc05f29,
+resampled to HEALPix `nside` 2048; not stored here), and run the cells up to the `np.save` of
 `train/valid/test_heal_<nside>.npy` and `dem_<nside>.npy`. The arrays are not stored here.
 
 ## Reproducing the paper

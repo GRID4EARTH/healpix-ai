@@ -41,7 +41,8 @@ PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:g
                   "heal_G1_N16:heal_G1_N16_rot45", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16",
                   "heal_G1_N16:heal_G2_N16", "heal_G1_N16:heal_G4_N8", "gcns_N16:gcn_N16", "heal_G1_N16:mlpc_N64"],
          "trend_lin": ["heal_G1_N16:flat_N16"], "trend_none": ["heal_G1_N16:flat_N16"],
-         "trend_global": ["heal_G1_N16:flat_N16"], "n64": ["heal_G1_N16:flat_N16", "heal_G1_N16:flat_N16_L5"]}
+         "trend_global": ["heal_G1_N16:flat_N16", "heal_G1_N16:gcns_N16", "heal_G1_N16:gat_N16",
+                          "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16", "heal_G1_N16:mlpc_N64"], "n64": ["heal_G1_N16:flat_N16", "heal_G1_N16:flat_N16_L5"]}
 BANDS = [("|lat|<10", 0, 10), ("10-30", 10, 30), ("30-60", 30, 60), (">60", 60, 90)]
 DEFAULT = dict(TREND="quad", NSIDE=32, ISO=False, ROTATE=False, ROUNDTRIP=False, WIND_FRAME="", TARGET="sst")
 

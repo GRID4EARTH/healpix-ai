@@ -11,19 +11,19 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-VAR_TEST = 0.740  # K^2, anomaly variance of the test years (R^2 = 1 - MSE / VAR_TEST)
+VAR_TEST = 0.741  # K^2, anomaly variance of the test years (R^2 = 1 - MSE / VAR_TEST)
 
 # Fixed categorical order (reference palette, light mode); markers as secondary encoding.
 FAMILIES = [
-    ("heal:G1", "Gauge $G=1$", "#2a78d6", "o"),
-    ("heal:G2", "Gauge $G=2$", "#6250d6", "D"),
-    ("heal:G4", "Gauge $G=4$", "#1baf7a", "s"),
+    ("heal:G1", "Local-frame $G=1$", "#2a78d6", "o"),
+    ("heal:G2", "Local-frame $G=2$", "#6250d6", "D"),
+    ("heal:G4", "Local-frame $G=4$", "#1baf7a", "s"),
     ("flat", "Planar", "#eb6834", "^"),
     ("gcn", "GCN", "#eda100", "v"),
     ("gat", "GAT", "#e87ba4", "P"),
 ]
 REFS = [  # single configuration, drawn as an open marker
-    ("pix", "Per-pixel", "#555555", "x"),
+    ("pix", "Per-pixel linear", "#555555", "x"),
 ]
 
 

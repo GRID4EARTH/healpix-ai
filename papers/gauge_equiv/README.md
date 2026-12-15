@@ -1,12 +1,13 @@
 # Gauge_Equiv: what does a convolution need to know about the sphere?
 
-Code and run records of the paper *What does a convolution need to know about the
-sphere? Gauge-equivariant HEALPix, graph and planar U-Nets reconstructing global
-sea-surface temperature from the wind* (Delouis, Odaka, Tétaud; in preparation for GMD).
+Code and run records of the paper *What Does a Convolution Need to Know about the
+Sphere? Local-Frame HEALPix, Graph, and Planar U-Nets Reconstructing Global Sea Surface
+Temperature from the Wind* (Delouis, Odaka, Tétaud; in preparation for *Artificial
+Intelligence for the Earth Systems*, AMS).
 
 The test: reconstruct the monthly ERA5 SST anomaly on HEALPix (`nside` 32) from the
 10 m wind of the same month. U-Nets with one skeleton differ only by their spatial
-operator: gauge-equivariant HEALPix convolution (1, 2 or 4 gauges), planar convolution
+operator: local-frame HEALPix convolution (1, 2 or 4 gauges), planar convolution
 on a latitude–longitude grid, isotropic GCN and GAT on the HEALPix mesh; a per-pixel
 linear regression gives the skill reachable without spatial context.
 
@@ -18,17 +19,21 @@ linear regression gives the skill reachable without spatial context.
 | `scripts/bootstrap.py` | Paired block bootstrap over the nine test years from the saved test predictions; output `bootstrap_a100.json` and `bootstrap_a100.txt`. |
 | `scripts/check_frames.py` | Checks the gauge angles used by `--wind-frame` against the rotation matrices of `healpix-analyse`, and the turned frames `rot<deg>` / `lat<deg>`. |
 | `scripts/review_scores.py` | Revision (Dec. 2026): scores of every run with saved predictions on the unclipped anomaly (R², split into time-mean error and fluctuations, R² of the fluctuations) and the paired block bootstrap of the revised tables; output `review_scores.json`. `rescore.py` does the scores alone for one tag. |
+| `scripts/ge_review2.sbatch` | Second review (Dec. 2026): GCN with a cell weight, GAT, frame turned by 90° cos(colatitude) and per-pixel MLP with position under the global trend (`--trend global`), then `review_scores.py`. |
 | `scripts/ge_review.sbatch` | Slurm array of the revision runs: trend removal (`--trend lin|none|global`), GCN with a cell weight (`gcns`), graph networks at 300 epochs, turned frames, per-pixel MLPs (`mlp`, `mlpc`), planar network at equal depth at `nside` 64 (`flat:N16:L5`). |
 | `scripts/recon_models.py`, `scripts/unet_ha.py` | Model factory; gauge, GCN and GAT U-Nets on the `healpix-analyse` layers. |
-| `scripts/skill_maps.py` | Skill maps and latitude-band R² (Fig. 5, latitude-band table). |
-| `scripts/pareto_figure.py` | Pareto figure (Fig. 4) from `pareto_agg.txt`. |
+| `scripts/skill_maps.py` | Skill maps and latitude-band skill (Fig. 4, latitude-band table). |
+| `scripts/pareto_figure.py` | Pareto figure (Fig. 3) from `pareto_agg.txt`. |
+| `scripts/frames_figure.py` | Frame figure (Fig. 5) from `review_scores.json`: skill on the fluctuations versus the turn of the frame, and skill by latitude band. |
 | `scripts/main_chain.sh`, `pareto_chain.sh`, `ablation_chain.sh`, `controls_chain.sh` | The runs of the paper: test-score table, Pareto fronts, ablations, controls. |
 | `scripts/runs/` | One JSON per run (273): spec, seed, tag, parameters, learning curves, validation and test MSE (K²). |
+| `scripts/runs_global/`, `runs_lin/`, `runs_none/` | Run records with the other removals of the trend (global quadratic per channel, linear per month and cell, none): Table 2 of the paper, and Table 5 for `runs_global/`. |
 | `scripts/test_scores.csv`, `scripts/pareto_agg.txt` | Per-seed and per-configuration summaries of `runs/`. |
 | `scripts/e1_pareto.py` | Forecasting U-Nets of the appendix (12 months → next 12 months). |
 | `forecast/unet_runs/` | Run records of the forecasting U-Nets of the appendix (`scripts/e1_pareto.py`, N = 32 and 64, three seeds). |
 | `forecast/latent_sweep/` | Configurations and test scores of the latent forecaster with swapped operators (the `healpix_ai` package of this repository, `scripts/make_sweep.py`, widths 4 to 16 with three seeds, larger widths with one). |
-| `src/` | Modules of `Healpix_UNET` imported by the factory (from github.com/jmdelouis/Healpix_UNET at e7ff9e6). |
+| `src/` | PyTorch modules of our first implementation imported by the factory (planar U-Net, GCN and GAT layers, HEALPix–grid projection). |
+| `data_prep/` | Notebooks that build the inputs (outputs cleared): `gen_dataset.ipynb` (monthly means of ARCO-ERA5) and `CNN_ecmwf-HEAL.ipynb` (projection onto HEALPix; its data cells, up to the `np.save` of the `*_heal_<nside>.npy` arrays). |
 
 Run tags: none = main text; `iso`, `rot`, `rt` = rotated physics and its remap control;
 `curl`, `lap` = synthetic targets; `y10`, `y20`, `y40` = shorter training records;
@@ -51,17 +56,24 @@ matplotlib.
 ## Data
 
 The runner reads `train_heal_<nside>.npy`, `valid_heal_<nside>.npy`,
-`test_heal_<nside>.npy` (ERA5 monthly means 1940–2025 on HEALPix, channels u10, u10²,
-v10, v10², …, SST last) from `scripts/`. They are produced by the data cells of
-`Notebooks/CNN_ecmwf-HEAL.ipynb` in `Healpix_UNET` (e7ff9e6) from the ERA5 monthly means
-of the Copernicus Climate Data Store, and are not stored here.
+`test_heal_<nside>.npy` (ERA5 monthly means 1940–2025 on HEALPix, channels u10,
+sqrt<u10²>, v10, sqrt<v10²>, …, SST last) from `scripts/`. The monthly means of the hourly
+ERA5 fields (ARCO-ERA5, `gs://gcp-public-data-arco-era5`, 0.25°) are computed by
+`data_prep/gen_dataset.ipynb` (anonymous access to the public bucket), including the root
+mean squares of the wind components, and projected onto HEALPix by the data cells of
+`data_prep/CNN_ecmwf-HEAL.ipynb` (bicubic spline at the cell centres for the wind, mean
+over the cell for the SST, land from GEBCO): set `nside = 32` (or 64) in its third cell,
+point `data_path` to the folder holding `era5_monthly_means.zarr` and `gebco_2048.fits`
+(GEBCO elevation on HEALPix `nside` 2048), and run the cells up to the `np.save` of
+`train/valid/test_heal_<nside>.npy` and `dem_<nside>.npy`. The arrays are not stored here.
 
 ## Reproducing the paper
 
 From `scripts/` (each chain skips the runs whose JSON already exists):
 `main_chain.sh`, `pareto_chain.sh`, `ablation_chain.sh`, `controls_chain.sh`, then
 `python skill_maps.py` (with `PYTHONPATH=$HA_MAIN`) and
-`python pareto_figure.py pareto_agg.txt fig4_pareto.pdf`.
+`python pareto_figure.py pareto_agg.txt fig4_pareto_indep.pdf` and
+`python frames_figure.py review_scores.json fig6_frames.pdf`.
 
 The main runs were made on an NVIDIA RTX PRO 6000 (Pangeo EOSC), the controls on
 NVIDIA A100 GPUs (Ifremer cluster).

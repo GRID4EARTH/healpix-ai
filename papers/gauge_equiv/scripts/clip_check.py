@@ -31,7 +31,7 @@ def check(trend):
     pix = np.arange(m.size)[m]
     th, ph = hp.pix2ang(nside, pix, nest=True)
     lat = 90 - np.degrees(th)
-    lon = (np.degrees(ph) + 180) % 360 - 180
+    lon = (180 - np.degrees(ph)) % 360 - 180                   # the input grids store phi = -longitude
     nb = hp.get_all_neighbours(nside, pix, nest=True)            # [8, K], -1 if none
     coast = np.array([(~m[n[n >= 0]]).any() for n in nb.T])
     sst_tr = np.load(os.path.join(E.HERE, "train_heal_%d.npy" % nside))[:, -1][:, m]

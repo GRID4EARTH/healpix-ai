@@ -36,7 +36,7 @@ GROUPS = [   # (label, directory, tag, options that change the target)
     ("e1_iso", E1, "iso", {}), ("e1_n64", E1, "n64", {"NSIDE": 64}),
     ("e1_rot", E1, "rot", {"ISO": True, "ROTATE": True}), ("e1_rt", E1, "rt", {"ISO": True, "ROUNDTRIP": True}),
     ("e1_y10", E1, "y10", {}), ("e1_y20", E1, "y20", {}), ("e1_y40", E1, "y40", {}),
-    # after the fix of the wind rotation on the mirrored grids (reconstruct.MIRROR), garoupe T4
+    # after the fix of the wind rotation on the mirrored grids (reconstruct.MIRROR), ge_wind_fix_cpu.sbatch
     ("rot2", "runs", "rot2", {"ISO": True, "ROTATE": True}), ("isowf2", "runs", "isowf2", {}),
 ]
 PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:gcn_N32", "heal_G1_N16:gat_N32",

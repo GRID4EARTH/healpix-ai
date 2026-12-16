@@ -30,14 +30,18 @@ GROUPS = [   # (label, directory, tag, options that change the target)
     ("main", "runs", "a100", {}), ("trend_lin", "runs_lin", "a100", {"TREND": "lin"}),
     ("trend_none", "runs_none", "a100", {"TREND": "none"}), ("trend_global", "runs_global", "a100", {"TREND": "global"}),
     ("ep300", "runs", "ep300", {}), ("iso", "runs", "iso", {}), ("isowf", "runs", "isowf", {}),
-    ("curl", "runs", "curl", {"TARGET": "curl"}), ("lap", "runs", "lap", {"TARGET": "lap"}),
+    ("curl", "runs", "curl", {"TARGET": "shear"}), ("lap", "runs", "lap", {"TARGET": "lap"}),
     ("n64", "runs", "n64", {"NSIDE": 64}),
-    ("e1_curl", E1, "curl", {"TARGET": "curl"}), ("e1_lap", E1, "lap", {"TARGET": "lap"}),
+    ("e1_curl", E1, "curl", {"TARGET": "shear"}), ("e1_lap", E1, "lap", {"TARGET": "lap"}),
     ("e1_iso", E1, "iso", {}), ("e1_n64", E1, "n64", {"NSIDE": 64}),
     ("e1_rot", E1, "rot", {"ISO": True, "ROTATE": True}), ("e1_rt", E1, "rt", {"ISO": True, "ROUNDTRIP": True}),
     ("e1_y10", E1, "y10", {}), ("e1_y20", E1, "y20", {}), ("e1_y40", E1, "y40", {}),
     # after the fix of the wind rotation on the mirrored grids (reconstruct.MIRROR), ge_wind_fix_cpu.sbatch
     ("rot2", "runs", "rot2", {"ISO": True, "ROTATE": True}), ("isowf2", "runs", "isowf2", {}),
+    # true curl of the wind, and rotated physics with the wind left in the frame of the physics
+    ("curl2", "runs", "curl2", {"TARGET": "curl"}), ("rot3", "runs", "rot3", {"ISO": True, "ROTATE": True}),
+    # replicate of rot2 and isowf2 on three T4 GPUs (ge_wind_fix.sh)
+    ("rot2_t4", "runs_t4", "rot2", {"ISO": True, "ROTATE": True}), ("isowf2_t4", "runs_t4", "isowf2", {}),
 ]
 PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:gcn_N32", "heal_G1_N16:gat_N32",
                   "heal_G1_N16:heal_G1_N16_rot45", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16",

@@ -55,7 +55,10 @@ ISO = False         # --iso-squares: the RMS channels u~10, v~10 both replaced b
 ROTATE = False      # --rotate: the physics is rotated on the sphere (north pole -> lon 90, lat 0)
 ROUNDTRIP = False   # --rotate-roundtrip: rotated and rotated back (resampling cost, no misalignment)
 WIND_FRAME = ""     # --wind-frame: (u10, v10) expressed in the frame of that gauge type (needs ISO)
-TARGET = "sst"      # --target: sst | curl (curl of the wind) | lap (Laplacian of the wind speed^2)
+PHYSWIND = False    # --rotate-physwind: with --rotate, (u10, v10) keep their components along the east and
+                    # north of the physics (plain remap), i.e. the wind in the frame aligned with the rotated physics
+TARGET = "sst"      # --target: sst | curl (vorticity of the wind, up to its sign) | shear (the target of the
+                    # runs tagged curl, before December 2026) | lap (Laplacian of u~10 + v~10)
 
 # The input grids are a mirror image of the Earth: data_prep stores phi = -longitude (it reads the
 # ERA5 column at 2 pi - phi), so the geographic east is -e_phi there, while north is still -e_theta.
@@ -139,6 +142,8 @@ def rotate_fields(a, R=None):
         cvu, cun = -cvu, -cun
     out = a[:, :, src].copy()
     u, v = a[:, 0][:, src], a[:, 2][:, src]
+    if PHYSWIND:                                  # components along the east and north of the physics
+        return out
     out[:, 0] = cuu * u + cvu * v
     out[:, 2] = cun * u + cvn * v
     return out
@@ -146,9 +151,11 @@ def rotate_fields(a, R=None):
 
 def synthetic_target(a, kind):
     """target computed from the wind of the same month (physics frame), NaN on land.
-    curl: B mode of the spin-1 field (v_theta, v_phi) = (-v10, u10) on the stored grid; since the
-    grids are mirrored (MIRROR), this is an oriented first derivative of the wind that differs
-    from its vorticity by the sign of the d(v10)/d(longitude) term (kept as is: Table 4); lap: Laplacian of u~10 + v~10, the sum of
+    curl: B mode of the spin-1 field (v_theta, v_phi) = (-v10, -u10), the wind as a vector of the
+    mirrored grid (MIRROR: east = -e_phi), which is minus its relative vorticity; shear: the same
+    with v_phi = +u10, as in the runs tagged curl made before December 2026, an oriented first
+    derivative that differs from the vorticity by the sign of the d(v10)/d(longitude) term (minus
+    the shearing deformation up to a curvature term); lap: Laplacian of u~10 + v~10, the sum of
     the monthly RMS channels 1 and 3 (not invariant under a rotation of the wind)."""
     import healpy as hp
     K = a.shape[2]
@@ -158,9 +165,10 @@ def synthetic_target(a, kind):
     land = ~np.isfinite(a[:, -1])
     y = np.zeros(a.shape[0:1] + a.shape[2:], np.float64)
     for t in range(a.shape[0]):
-        if kind == "curl":
+        if kind in ("curl", "shear"):
             vth = hp.reorder(-a[t, 2].astype(np.float64), n2r=True)
-            vph = hp.reorder(a[t, 0].astype(np.float64), n2r=True)
+            sg = -1.0 if (kind == "curl" and MIRROR) else 1.0
+            vph = hp.reorder(sg * a[t, 0].astype(np.float64), n2r=True)
             alm_e, alm_b = hp.map2alm_spin([vth, vph], 1, lmax=lmax)
             fl = -np.sqrt(ell * (ell + 1.0))
             m = hp.alm2map(hp.almxfl(alm_b, fl), nside, lmax=lmax)
@@ -408,11 +416,13 @@ def main():
     p.add_argument("--iso-squares", action="store_true", help="RMS channels u~10, v~10 -> their arithmetic mean")
     p.add_argument("--rotate", action="store_true", help="rotate the physics (pole -> lon 90, lat 0)")
     p.add_argument("--rotate-roundtrip", action="store_true", help="rotate and rotate back: remap cost only")
-    p.add_argument("--target", choices=["sst", "curl", "lap"], default="sst")
+    p.add_argument("--target", choices=["sst", "curl", "shear", "lap"], default="sst")
+    p.add_argument("--rotate-physwind", action="store_true", help="with --rotate: wind left in the frame of the physics")
     p.add_argument("--wind-frame", default="", help="cosmo | projected_ref | pref<lon>_<lat>: wind in that kernel frame")
     p.add_argument("--train-years", type=int, default=0, help="train on the last N years only")
     a = p.parse_args()
-    global OUT, TREND, NSIDE, ISO, ROTATE, TARGET, ROUNDTRIP, WIND_FRAME
+    global OUT, TREND, NSIDE, ISO, ROTATE, TARGET, ROUNDTRIP, WIND_FRAME, PHYSWIND
+    PHYSWIND = a.rotate_physwind
     OUT = os.path.join(HERE, "runs" + ("" if a.trend == "quad" else "_" + a.trend))
     TREND, NSIDE, ISO, ROTATE, TARGET = a.trend, a.nside, a.iso_squares, a.rotate, a.target
     ROUNDTRIP, WIND_FRAME = a.rotate_roundtrip, a.wind_frame

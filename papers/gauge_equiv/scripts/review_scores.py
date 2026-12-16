@@ -42,6 +42,9 @@ GROUPS = [   # (label, directory, tag, options that change the target)
     ("curl2", "runs", "curl2", {"TARGET": "curl"}), ("rot3", "runs", "rot3", {"ISO": True, "ROTATE": True}),
     # replicate of rot2 and isowf2 on three T4 GPUs (ge_wind_fix.sh)
     ("rot2_t4", "runs_t4", "rot2", {"ISO": True, "ROTATE": True}), ("isowf2_t4", "runs_t4", "isowf2", {}),
+    # eight seeds on cpus (ge_review6.sbatch). A tuple of tags pools them in one group, the models
+    # of every tag but the first being named <model>@<tag>, so that they can be paired.
+    ("c8", "runs", ("isoc", "isowfc"), {}), ("rotc", "runs", ("rot2", "rot3"), {"ISO": True, "ROTATE": True}),
 ]
 PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:gcn_N32", "heal_G1_N16:gat_N32",
                   "heal_G1_N16:heal_G1_N16_rot45", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16",
@@ -50,6 +53,11 @@ PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:g
          "trend_global": ["heal_G1_N16:flat_N16", "heal_G1_N16:gcns_N16", "heal_G1_N16:gat_N16",
                           "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16", "heal_G1_N16:mlpc_N64"], "n64": ["heal_G1_N16:flat_N16", "heal_G1_N16:flat_N16_L5"],
          "iso": ["heal_G1_N16:flat_N16"] + [a % l for l in ("lat45", "lat90", "lat180") for a in ("heal_G1_N16:heal_G1_N16_%s", "heal_G1_N16_%s:flat_N16")],
+         "c8": ["heal_G1_N16:flat_N16"] + [a % (l, l) for l in ("lat45", "lat90", "lat180", "lon90") for a in (
+             "heal_G1_N16:heal_G1_N16_%s%.0s", "heal_G1_N16:heal_G1_N16_%s@isowfc%.0s", "heal_G1_N16_%s@isowfc:heal_G1_N16_%s",
+             "heal_G1_N16_%s@isowfc:flat_N16%.0s")],
+         "rotc": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16", "heal_G1_N16_pref90_0:heal_G1_N16",
+                  "heal_G1_N16@rot3:heal_G1_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16_pref90_0"],
          "rot2": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0:heal_G1_N16", "heal_G1_N16_pref90_0:flat_N16"]}
 BANDS = [("|lat|<10", 0, 10), ("10-30", 10, 30), ("30-60", 30, 60), (">60", 60, 90)]
 DEFAULT = dict(TREND="quad", NSIDE=32, ISO=False, ROTATE=False, ROUNDTRIP=False, WIND_FRAME="", TARGET="sst")
@@ -114,15 +122,16 @@ def main():
     res = {"groups": {}, "bootstrap": {}, "bands": {}, "check_max_abs_diff_clipped_vs_json": 0.0}
     for label, d, tag, opts in GROUPS:
         d = d if os.path.isabs(d) else os.path.join(E.HERE, d)
-        files = sorted(glob.glob(os.path.join(d, "*_%s_pred_test.npy" % tag)))
+        tags = (tag,) if isinstance(tag, str) else tag
+        files = [(f, t) for t in tags for f in sorted(glob.glob(os.path.join(d, "*_%s_pred_test.npy" % t)))]
         if not files:
             print("no runs for", label)
             continue
         D = load(opts)
         by, preds = collections.defaultdict(list), collections.defaultdict(list)
-        for f in files:
-            name = os.path.basename(f)[:-len("_%s_pred_test.npy" % tag)]
-            model = name[:name.rindex("_s")]
+        for f, t in files:
+            name = os.path.basename(f)[:-len("_%s_pred_test.npy" % t)]
+            model = name[:name.rindex("_s")] + ("" if t == tags[0] else "@" + t)
             P = np.load(f).astype(np.float32)
             sc = E.scores(P, D["raw"]["test"], D["inv"], D["mask"], D["clip"])
             js = f.replace("_pred_test.npy", ".json")
@@ -140,9 +149,11 @@ def main():
             for k in ("mse", "r2", "r2_fluct"):
                 v[k + "_min"], v[k + "_max"] = (float(f([r[k] for r in rows])) for f in (np.min, np.max))
             v["seeds"] = len(rows)
+            v["mse_seeds"] = [float(r["mse"]) for r in rows]
             g[model] = v
-            print("%-12s %-22s n%d mse %.4f [%.4f-%.4f] (json %.4f) r2 %.3f bias2 %.4f fluct %.4f r2_fluct %.3f" % (
+            print("%-12s %-22s n%d mse %.4f [%.4f-%.4f] (json %.4f) sem %.4f r2 %.3f bias2 %.4f fluct %.4f r2_fluct %.3f" % (
                 label, model, len(rows), v["mse"], v["mse_min"], v["mse_max"], v.get("json_mse_pred_test", np.nan),
+                np.std(v["mse_seeds"], ddof=1) / len(rows) ** 0.5 if len(rows) > 1 else np.nan,
                 v["r2"], v["bias2"], v["fluct"], v["r2_fluct"]), flush=True)
         res["groups"][label] = g
         if label in PAIRS:

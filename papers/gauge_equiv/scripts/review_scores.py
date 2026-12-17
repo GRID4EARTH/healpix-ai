@@ -45,6 +45,8 @@ GROUPS = [   # (label, directory, tag, options that change the target)
     # eight seeds on cpus (ge_review6.sbatch). A tuple of tags pools them in one group, the models
     # of every tag but the first being named <model>@<tag>, so that they can be paired.
     ("c8", "runs", ("isoc", "isowfc"), {}), ("rotc", "runs", ("rot2", "rot3"), {"ISO": True, "ROTATE": True}),
+    # main protocol (separate u~, v~) with eight seeds on cpus (ge_review7.sbatch)
+    ("m8", "runs", "main8", {}),
 ]
 PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:gcn_N32", "heal_G1_N16:gat_N32",
                   "heal_G1_N16:heal_G1_N16_rot45", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16",
@@ -53,12 +55,15 @@ PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:g
          "trend_global": ["heal_G1_N16:flat_N16", "heal_G1_N16:gcns_N16", "heal_G1_N16:gat_N16",
                           "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16", "heal_G1_N16:mlpc_N64"], "n64": ["heal_G1_N16:flat_N16", "heal_G1_N16:flat_N16_L5"],
          "iso": ["heal_G1_N16:flat_N16"] + [a % l for l in ("lat45", "lat90", "lat180") for a in ("heal_G1_N16:heal_G1_N16_%s", "heal_G1_N16_%s:flat_N16")],
-         "c8": ["heal_G1_N16:flat_N16"] + [a % (l, l) for l in ("lat45", "lat90", "lat180", "lon90") for a in (
+         "c8": ["heal_G1_N16:flat_N16"] + [a % (l, l) for l in ("lat45", "lat90", "lat180", "lon90", "lon45", "stp90", "rot90") for a in (
              "heal_G1_N16:heal_G1_N16_%s%.0s", "heal_G1_N16:heal_G1_N16_%s@isowfc%.0s", "heal_G1_N16_%s@isowfc:heal_G1_N16_%s",
              "heal_G1_N16_%s@isowfc:flat_N16%.0s")],
          "rotc": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16", "heal_G1_N16_pref90_0:heal_G1_N16",
-                  "heal_G1_N16@rot3:heal_G1_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16_pref90_0"],
+                  "heal_G1_N16@rot3:heal_G1_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16_pref90_0",
+                  "heal_G1_N16_pref90_0@rot3:flat_N16"],
+         "m8": ["heal_G1_N16:flat_N16", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16"],
          "rot2": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0:heal_G1_N16", "heal_G1_N16_pref90_0:flat_N16"]}
+HIER = ("c8", "rotc", "m8")   # groups whose intervals also resample the seeds (hierarchical bootstrap)
 BANDS = [("|lat|<10", 0, 10), ("10-30", 10, 30), ("30-60", 30, 60), (">60", 60, 90)]
 DEFAULT = dict(TREND="quad", NSIDE=32, ISO=False, ROTATE=False, ROUNDTRIP=False, WIND_FRAME="", TARGET="sst")
 
@@ -69,7 +74,7 @@ def load(opts):
     return E.load_indep()
 
 
-def boot_pairs(D, preds, pairs, n, rng):
+def boot_pairs(D, preds, pairs, n, rng, hier=False):
     """Paired block bootstrap: dMSE and dR2_fluct with 95 % intervals, band R^2 per model."""
     m = D["mask"] > 0
     y = D["raw"]["test"][1:][:, m].astype(np.float64)                     # [108, K]
@@ -91,9 +96,14 @@ def boot_pairs(D, preds, pairs, n, rng):
             continue
         s = np.array([[*stats(err[a], r), *stats(err[b], r)] for r in rows])
         d_mse, d_r2f = s[:, 0] - s[:, 2], s[:, 1] - s[:, 3]
+        if hier:   # seeds of each model resampled with replacement together with the years
+            ma, mb = (err[a] ** 2).mean(2), (err[b] ** 2).mean(2)            # [S, 108] monthly MSE of each seed
+            h = np.array([ma[rng.integers(0, len(ma), len(ma))][:, r].mean() - mb[rng.integers(0, len(mb), len(mb))][:, r].mean()
+                          for r in rows[1:]])
         out[pr] = dict(d_mse=float(d_mse[0]), d_mse_ci=[float(np.percentile(d_mse[1:], q)) for q in (2.5, 97.5)],
                        d_r2_fluct=float(d_r2f[0]), d_r2_fluct_ci=[float(np.percentile(d_r2f[1:], q)) for q in (2.5, 97.5)],
                        frac_a_better=float(np.mean(d_mse[1:] < 0)),
+                       **({"d_mse_ci_hier": [float(np.percentile(h, q)) for q in (2.5, 97.5)]} if hier else {}),
                        years_a_better=int(np.sum(((err[a] ** 2).mean((0, 2)) - (err[b] ** 2).mean((0, 2))).reshape(9, 12).mean(1) < 0)))
         for k in (a, b):
             if k in band:
@@ -117,10 +127,16 @@ def boot_pairs(D, preds, pairs, n, rng):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--n", type=int, default=2000, help="bootstrap resamples")
+    p.add_argument("--only", nargs="*", default=None, help="score these groups only and merge them into review_scores.json")
     a = p.parse_args()
     rng = np.random.default_rng(0)
+    out = os.path.join(E.HERE, "review_scores.json")
     res = {"groups": {}, "bootstrap": {}, "bands": {}, "check_max_abs_diff_clipped_vs_json": 0.0}
+    if a.only and os.path.exists(out):
+        res = json.load(open(out))
     for label, d, tag, opts in GROUPS:
+        if a.only and label not in a.only:
+            continue
         d = d if os.path.isabs(d) else os.path.join(E.HERE, d)
         tags = (tag,) if isinstance(tag, str) else tag
         files = [(f, t) for t in tags for f in sorted(glob.glob(os.path.join(d, "*_%s_pred_test.npy" % t)))]
@@ -157,14 +173,16 @@ def main():
                 v["r2"], v["bias2"], v["fluct"], v["r2_fluct"]), flush=True)
         res["groups"][label] = g
         if label in PAIRS:
-            b, band = boot_pairs(D, preds, PAIRS[label], a.n, rng)
+            b, band = boot_pairs(D, preds, PAIRS[label], a.n, rng, hier=label in HIER)
             res["bootstrap"][label], res["bands"][label] = b, band
             for pr, v in b.items():
+                if "d_mse_ci_hier" in v:
+                    print("  hier %-12s %-32s dMSE %.4f [%.4f, %.4f]" % (label, pr, v["d_mse"], *v["d_mse_ci_hier"]), flush=True)
                 print("  boot %-12s %-32s dMSE %.4f [%.4f, %.4f] dR2f %.3f [%.3f, %.3f] years %d/9 bands %s" % (
                     label, pr, v["d_mse"], *v["d_mse_ci"], v["d_r2_fluct"], *v["d_r2_fluct_ci"], v["years_a_better"],
                     " ".join("%s %.3f [%.3f,%.3f]" % (k, *w) for k, w in v["band_d_r2"].items())), flush=True)
     print("check: max |MSE on clipped target - JSON mse_pred_test| = %.2e" % res["check_max_abs_diff_clipped_vs_json"])
-    json.dump(res, open(os.path.join(E.HERE, "review_scores.json"), "w"), indent=1)
+    json.dump(res, open(out, "w"), indent=1)
 
 
 if __name__ == "__main__":

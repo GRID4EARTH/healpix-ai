@@ -70,10 +70,11 @@ class SharedGaugeConv(nn.Module):
         if gauge_type.startswith("pref"):           # projected_ref towards (lon, lat) in degrees
             lon, lat = (float(v) for v in gauge_type[4:].split("_"))
             gauge_type, sing = "projected_ref", (lon, lat)
-        if gauge_type[:3] in ("rot", "lat", "lon"):  # rot<deg>: constant; lat<deg>: <deg> cos(theta); lon<deg>: <deg> sin(theta) cos(phi)
+        if gauge_type[:3] in ("rot", "lat", "lon", "stp"):  # rot<deg>: constant; lat<deg>: <deg> cos(theta); lon<deg>: <deg> sin(theta) cos(phi); stp<deg>: +<deg> north of the equator, -<deg> south
             amp = math.radians(float(gauge_type[3:]))
             f = {"rot": lambda th, ph: np.full_like(th, amp), "lat": lambda th, ph: amp * np.cos(th),
-                 "lon": lambda th, ph: amp * np.sin(th) * np.cos(ph)}[gauge_type[:3]]
+                 "lon": lambda th, ph: amp * np.sin(th) * np.cos(ph),
+                 "stp": lambda th, ph: np.where(th <= np.pi / 2, amp, -amp)}[gauge_type[:3]]
             with _turned_phi(f):
                 geo = HealPixConv(level, cin, cout, kernel_sz=kernel_sz, n_gauges=self.G, gauge_type="phi",
                                   device=device, cache_dir=None)   # never the cached phi geometry

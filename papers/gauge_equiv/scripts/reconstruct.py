@@ -21,6 +21,7 @@ Model specs: heal:G<g>:N<n>[:k5|:maxpool|:l1|:cosmo|:projected_ref|:pref<lon>_<l
 gat:N<n>, mlp:N<n> and mlpc:N<n> (per-pixel MLP, without / with the cell coordinates), pix.
 rot<deg>: the phi frame turned by a constant angle; lat<deg>: turned by <deg> * cos(colatitude),
 lon<deg>: turned by <deg> * sin(colatitude) * cos(grid longitude), smooth and without singularity,
+stp<deg>: turned by +<deg> north of the equator and -<deg> south of it (latitude only, discontinuous),
 a frame that varies smoothly with latitude and is not aligned with the local east.
 
     python reconstruct.py --seeds 0 1 2 --runs heal:G1:N16 flat:N16 gcn:N16 gat:N16 pix
@@ -98,6 +99,8 @@ def gauge_alpha(nside, gauge):
         return np.radians(float(gauge[3:])) * np.cos(th)
     if gauge.startswith("lon"):
         return np.radians(float(gauge[3:])) * np.sin(th) * np.cos(ph)
+    if gauge.startswith("stp"):
+        return np.where(th <= np.pi / 2, 1.0, -1.0) * np.radians(float(gauge[3:]))
     lon, lat = 0.0, 0.0                                   # projected_ref default: r = (1, 0, 0)
     if gauge.startswith("pref"):
         lon, lat = (float(v) for v in gauge[4:].split("_"))
@@ -315,7 +318,7 @@ def build(spec, device):
             a.down_mode = v
         elif v in ("l1", "l2"):
             a.weight_norm = v
-        elif v in ("phi", "cosmo", "projected_ref", "two_ref") or v[:3] in ("rot", "lat", "lon") or v.startswith("pref"):
+        elif v in ("phi", "cosmo", "projected_ref", "two_ref") or v[:3] in ("rot", "lat", "lon", "stp") or v.startswith("pref"):
             a.gauge_type = v
         elif v[0] == "L" and v[1:].isdigit():
             a.levels = int(v[1:])

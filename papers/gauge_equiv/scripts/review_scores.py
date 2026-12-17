@@ -65,6 +65,7 @@ PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:g
                   "heal_G1_N16_pref90_0@rot3:flat_N16"],
          "m8": ["heal_G1_N16:flat_N16", "heal_G1_N16:heal_G1_N16_lat90", "heal_G1_N16_lat90:flat_N16"],
          "rot2": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0:heal_G1_N16", "heal_G1_N16_pref90_0:flat_N16"]}
+EXTRA = {"c8": 4}                # trailing pairs added after the first scoring (see boot_pairs)
 HIER = ("c8", "rotc", "m8")   # groups whose intervals also resample the seeds (hierarchical bootstrap)
 BANDS = [("|lat|<10", 0, 10), ("10-30", 10, 30), ("30-60", 30, 60), (">60", 60, 90)]
 DEFAULT = dict(TREND="quad", NSIDE=32, ISO=False, ROTATE=False, ROUNDTRIP=False, WIND_FRAME="", TARGET="sst")
@@ -76,8 +77,10 @@ def load(opts):
     return E.load_indep()
 
 
-def boot_pairs(D, preds, pairs, n, rng, hier=False):
-    """Paired block bootstrap: dMSE and dR2_fluct with 95 % intervals, band R^2 per model."""
+def boot_pairs(D, preds, pairs, n, rng, hier=False, extra=0):
+    """Paired block bootstrap: dMSE and dR2_fluct with 95 % intervals, band R^2 per model.
+    The last `extra` pairs were added after the first scoring: the state of the generator is put
+    back after them, so that the groups scored next draw the same resamples as before."""
     m = D["mask"] > 0
     y = D["raw"]["test"][1:][:, m].astype(np.float64)                     # [108, K]
     lat = 90 - np.degrees(hp.pix2ang(E.NSIDE, np.arange(m.size), nest=True)[0])[m]
@@ -89,23 +92,30 @@ def boot_pairs(D, preds, pairs, n, rng, hier=False):
         es, yr = e[:, r], y[r]
         mse = (es ** 2).mean((1, 2))
         fl = mse - (es.mean(1) ** 2).mean(1)
-        return mse.mean(), (1 - fl / yr.var(0).mean()).mean()
+        return mse, 1 - fl / yr.var(0).mean()                              # per seed, [S] each
 
     out, band = {}, {}
-    for pr in pairs:
+    state = None
+    for ip, pr in enumerate(pairs):
+        if extra and ip == len(pairs) - extra:
+            state = rng.bit_generator.state
         a, b = pr.split(":")
         if a not in err or b not in err:
             continue
-        s = np.array([[*stats(err[a], r), *stats(err[b], r)] for r in rows])
-        d_mse, d_r2f = s[:, 0] - s[:, 2], s[:, 1] - s[:, 3]
+        sa, sb = (np.array([stats(err[k], r) for r in rows]) for k in (a, b))   # [R, 2, S]
+        d_mse, d_r2f = sa[:, 0].mean(1) - sb[:, 0].mean(1), sa[:, 1].mean(1) - sb[:, 1].mean(1)
         if hier:   # seeds of each model resampled with replacement together with the years
             ma, mb = (err[a] ** 2).mean(2), (err[b] ** 2).mean(2)            # [S, 108] monthly MSE of each seed
-            h = np.array([ma[rng.integers(0, len(ma), len(ma))][:, r].mean() - mb[rng.integers(0, len(mb), len(mb))][:, r].mean()
-                          for r in rows[1:]])
+            h, h2 = [], []
+            for i, r in enumerate(rows[1:], 1):                              # same draws as before: a, then b
+                ia, ib = rng.integers(0, len(ma), len(ma)), rng.integers(0, len(mb), len(mb))
+                h.append(ma[ia][:, r].mean() - mb[ib][:, r].mean())
+                h2.append(sa[i, 1, ia].mean() - sb[i, 1, ib].mean())     # R^2 of the fluctuations, seeds resampled
         out[pr] = dict(d_mse=float(d_mse[0]), d_mse_ci=[float(np.percentile(d_mse[1:], q)) for q in (2.5, 97.5)],
                        d_r2_fluct=float(d_r2f[0]), d_r2_fluct_ci=[float(np.percentile(d_r2f[1:], q)) for q in (2.5, 97.5)],
                        frac_a_better=float(np.mean(d_mse[1:] < 0)),
-                       **({"d_mse_ci_hier": [float(np.percentile(h, q)) for q in (2.5, 97.5)]} if hier else {}),
+                       **({"d_mse_ci_hier": [float(np.percentile(h, q)) for q in (2.5, 97.5)],
+                           "d_r2_fluct_ci_hier": [float(np.percentile(h2, q)) for q in (2.5, 97.5)]} if hier else {}),
                        years_a_better=int(np.sum(((err[a] ** 2).mean((0, 2)) - (err[b] ** 2).mean((0, 2))).reshape(9, 12).mean(1) < 0)))
         for k in (a, b):
             if k in band:
@@ -123,6 +133,8 @@ def boot_pairs(D, preds, pairs, n, rng, hier=False):
             out[pr].setdefault("band_d_r2", {})[name] = [float(dv[0]), float(np.percentile(dv[1:], 2.5)),
                                                          float(np.percentile(dv[1:], 97.5))]
         out[pr]["cells_per_band"] = {name: int(((np.abs(lat) >= lo) & (np.abs(lat) < hi)).sum()) for name, lo, hi in BANDS}
+    if state is not None:
+        rng.bit_generator.state = state
     return out, band
 
 
@@ -175,11 +187,12 @@ def main():
                 v["r2"], v["bias2"], v["fluct"], v["r2_fluct"]), flush=True)
         res["groups"][label] = g
         if label in PAIRS:
-            b, band = boot_pairs(D, preds, PAIRS[label], a.n, rng, hier=label in HIER)
+            b, band = boot_pairs(D, preds, PAIRS[label], a.n, rng, hier=label in HIER, extra=EXTRA.get(label, 0))
             res["bootstrap"][label], res["bands"][label] = b, band
             for pr, v in b.items():
                 if "d_mse_ci_hier" in v:
-                    print("  hier %-12s %-32s dMSE %.4f [%.4f, %.4f]" % (label, pr, v["d_mse"], *v["d_mse_ci_hier"]), flush=True)
+                    print("  hier %-12s %-32s dMSE %.4f [%.4f, %.4f] dR2f %.4f [%.4f, %.4f]" % (
+                        label, pr, v["d_mse"], *v["d_mse_ci_hier"], v["d_r2_fluct"], *v["d_r2_fluct_ci_hier"]), flush=True)
                 print("  boot %-12s %-32s dMSE %.4f [%.4f, %.4f] dR2f %.3f [%.3f, %.3f] years %d/9 bands %s" % (
                     label, pr, v["d_mse"], *v["d_mse_ci"], v["d_r2_fluct"], *v["d_r2_fluct_ci"], v["years_a_better"],
                     " ".join("%s %.3f [%.3f,%.3f]" % (k, *w) for k, w in v["band_d_r2"].items())), flush=True)

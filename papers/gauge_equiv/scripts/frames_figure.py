@@ -1,5 +1,5 @@
 """Frame figure of the Gauge_Equiv paper: skill on the fluctuations versus the turn of the frame,
-and skill by latitude band for the phi frame, the frame turned by 90 cos(colatitude) and the planar network.
+and skill by latitude band (eight-seed repeat, group m8) for the phi frame, the frame turned by 90 cos(colatitude) and the planar network.
 
     python frames_figure.py review_scores.json fig6_frames.pdf
 """
@@ -16,7 +16,7 @@ BLUE, PURPLE, ORANGE, GREY = "#2a78d6", "#6250d6", "#eb6834", "#555555"
 def main(src, out):
     g = json.load(open(src))
     m = g["groups"]["main"]
-    bands = g["bands"]["main"]
+    bands = g["bands"].get("m8", g["bands"]["main"])  # eight seeds when the repeat of the frame test is scored
 
     def pt(k):
         s = m[k]
@@ -60,7 +60,7 @@ def main(src, out):
     bx.set_ylabel(r"Skill $S_0$ pooled over the band")
     bx.axhline(0, color="#222222", lw=0.8)
     bx.legend(fontsize=8, frameon=False, loc="upper right")
-    bx.set_title("(b) Skill by latitude band", fontsize=10, loc="left")
+    bx.set_title("(b) Skill by latitude band, eight seeds", fontsize=10, loc="left")
     for a in (ax, bx):
         a.grid(True, axis="y", color="#dddddd", lw=0.6)
         a.set_axisbelow(True)

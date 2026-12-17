@@ -57,7 +57,9 @@ PAIRS = {"main": ["heal_G1_N16:flat_N16", "heal_G1_N32:flat_N32", "heal_G1_N16:g
          "iso": ["heal_G1_N16:flat_N16"] + [a % l for l in ("lat45", "lat90", "lat180") for a in ("heal_G1_N16:heal_G1_N16_%s", "heal_G1_N16_%s:flat_N16")],
          "c8": ["heal_G1_N16:flat_N16"] + [a % (l, l) for l in ("lat45", "lat90", "lat180", "lon90", "lon45", "stp90", "rot90") for a in (
              "heal_G1_N16:heal_G1_N16_%s%.0s", "heal_G1_N16:heal_G1_N16_%s@isowfc%.0s", "heal_G1_N16_%s@isowfc:heal_G1_N16_%s",
-             "heal_G1_N16_%s@isowfc:flat_N16%.0s")],
+             "heal_G1_N16_%s@isowfc:flat_N16%.0s")] + [
+             # direct contrasts, wind in the kernel frame: turn with longitude against turn with latitude
+             "heal_G1_N16_lon%d@isowfc:heal_G1_N16_lat%d@isowfc" % ab for ab in ((45, 45), (90, 90), (45, 180), (90, 180))],
          "rotc": ["heal_G1_N16:flat_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16", "heal_G1_N16_pref90_0:heal_G1_N16",
                   "heal_G1_N16@rot3:heal_G1_N16", "heal_G1_N16_pref90_0@rot3:heal_G1_N16_pref90_0",
                   "heal_G1_N16_pref90_0@rot3:flat_N16"],

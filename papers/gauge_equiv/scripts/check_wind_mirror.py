@@ -10,7 +10,11 @@ Earth about an arbitrary axis, W(x) = k x x, and stored that way. Then:
 * rotate_fields must return the east and north components of the rotated physics, the wind
   carried by the grid rotation R: G_R(y) = R G(R^T y), with G the wind as a vector on the grid.
 
-Both are compared with MIRROR = True (the fix) and MIRROR = False (the code before the fix).
+* synthetic_target(., "curl") must return minus the relative vorticity of that wind, which is
+  2 k.x on the unit sphere (the wind has no divergence), up to the normalization by its standard
+  deviation. The axis k is tilted, so that both wind components and both signs matter.
+
+All are compared with MIRROR = True (the fix) and MIRROR = False (the code before the fix).
 
     python check_wind_mirror.py      (numpy, healpy; torch is not needed)
 """
@@ -81,3 +85,12 @@ for mirror in (True, False):
     back = E.rotate_fields(b.copy(), R.T)
     print("rotate_fields MIRROR=%-5s rel. error u %.1e v %.1e (round trip u %.1e)" % (
         mirror, rel(b[0, 0], want_u), rel(b[0, 2], want_v), rel(back[0, 0], u)))
+
+zeta = 2.0 * xE @ k                                             # relative vorticity of k x x
+want = -zeta / zeta.std()
+for kind, mirror in (("curl", True), ("curl", False), ("shear", True)):
+    E.MIRROR = mirror
+    y = E.synthetic_target(a.copy(), kind)[0].astype(np.float64)
+    print("synthetic_target %-5s MIRROR=%-5s correlation with -vorticity %+.4f rel. error %.1e" % (
+        kind, mirror, np.corrcoef(y, want)[0, 1], rel(y, want)))
+E.MIRROR = True

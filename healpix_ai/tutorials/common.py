@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import time
@@ -18,11 +19,16 @@ def device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def fit(params, loss_fn, steps: int, lr: float = 2e-3, name: str = "", weight_decay: float = 1e-4):
-    """Minimise ``loss_fn()`` (which draws its own batch) with AdamW and a cosine learning rate."""
-    params = [p for p in params if p.requires_grad]
+def fit(net, loss_fn, steps: int, lr: float = 2e-3, name: str = "", weight_decay: float = 1e-2, valid=None,
+        checks: int = 10):
+    """Minimise ``loss_fn()`` (which draws its own batch) with AdamW and a cosine learning rate.
+
+    With ``valid``, a function that scores the network on the validation years, the weights kept at
+    the end are those of the best of ``checks`` scores: training longer cannot make things worse.
+    """
+    params = [p for p in net.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
-    warm, t0, mean = max(steps // 20, 1), time.time(), None
+    warm, t0, mean, best, kept = max(steps // 20, 1), time.time(), None, float("inf"), None
     for k in range(steps):
         for g in opt.param_groups:
             g["lr"] = lr * min(1, (k + 1) / warm) * 0.5 * (1 + math.cos(math.pi * k / steps))
@@ -31,44 +37,80 @@ def fit(params, loss_fn, steps: int, lr: float = 2e-3, name: str = "", weight_de
         loss.backward()
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
+        if not math.isfinite(loss.item()):
+            raise FloatingPointError(f"{name}: the loss is {loss.item()} at step {k + 1}; look for NaN in the maps")
         mean = loss.item() if mean is None else 0.95 * mean + 0.05 * loss.item()
-        if (k + 1) % max(steps // 8, 1) == 0:
-            print(f"{name} step {k + 1}/{steps}  loss {mean:.4f}  {time.time() - t0:.0f} s", flush=True)
-    return mean
+        if (k + 1) % max(steps // checks, 1) == 0:
+            text = ""
+            if valid is not None:
+                net.eval()
+                with torch.no_grad():
+                    v = float(valid())
+                net.train()
+                text = f"  validation {v:.4f}"
+                if v < best:
+                    best, kept, text = v, copy.deepcopy(net.state_dict()), text + " *"
+            print(f"{name} step {k + 1}/{steps}  loss {mean:.4f}{text}  {time.time() - t0:.0f} s", flush=True)
+    if kept is not None:
+        net.load_state_dict(kept)
+    net.eval()
+    return best
 
 
 def n_params(*modules) -> int:
     return sum(p.numel() for m in modules for p in m.parameters())
 
 
-def cli(doc: str, main):
+def location(level: int, device=None) -> torch.Tensor:
+    """``[3, N]``: the cell centres as unit vectors.  Extra channels that tell a network where it is."""
+    from .toy import unit_vectors
+    return unit_vectors(level).T.to(device)
+
+
+def patterns(x):
+    """The patterns (EOFs) of maps ``x [n, p]``, strongest first, ``[k, p]``, and their variance ``[k]``."""
+    x = x.double()
+    if len(x) < x.shape[1]:
+        _, s, e = torch.linalg.svd(x, full_matrices=False)
+        return e.float(), (s ** 2 / len(x)).float()
+    var, e = torch.linalg.eigh(x.T @ x / len(x))
+    return e.T.flip(0).float(), var.flip(0).clamp_min(0).float()
+
+
+def cli(doc: str, main, *flags):
     p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--out", default="runs/tutorials", help="directory of the scores and of the figure")
-    p.add_argument("--quick", action="store_true", help="a few steps only, to see that it runs")
+    p.add_argument("--out", default="runs/tutorials", help="directory of the scores and of the figures")
+    p.add_argument("--quick", action="store_true", help="a few steps on random maps, to see that it runs")
     p.add_argument("--seed", type=int, default=0)
+    for f, text in flags:
+        p.add_argument(f"--{f}", action="store_true", help=text)
     a = p.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(a.seed)
     t0 = time.time()
-    name, res = main(out, a.quick)
+    name, res = main(out, a.quick, **{f: getattr(a, f) for f, _ in flags})
     res["minutes"] = round((time.time() - t0) / 60, 1)
     (out / f"{name}.json").write_text(json.dumps(res, indent=1) + "\n")
     print(json.dumps(res, indent=1))
 
 
-def draw_map(ax, x, level: int, title: str = "", outline=None, **kw):
+def draw_map(ax, x, title: str = "", coast=None, center: float = 0.0, **kw):
     """One HEALPix map on a Mollweide axis (``subplot_kw={"projection": "mollweide"}``).
 
-    ``outline`` is a mask whose edge is drawn.
+    ``coast`` is a land fraction, at any level, whose edge is drawn; ``center`` is the longitude in
+    the middle of the map.
     """
-    lon, lat = np.linspace(-180, 180, 361), np.linspace(-90, 90, 181)
+    lon, lat = np.linspace(-180, 180, 481), np.linspace(-90, 90, 241)
     lo, la = np.meshgrid((lon[1:] + lon[:-1]) / 2, (lat[1:] + lat[:-1]) / 2)
-    cells = grid.lonlat_to_cell(lo.ravel(), la.ravel(), level).reshape(lo.shape)
+
+    def pixels(m):
+        level = round(math.log(len(m) / 12, 4))
+        return np.asarray(m, dtype=float)[grid.lonlat_to_cell((lo.ravel() + center) % 360, la.ravel(), level)].reshape(lo.shape)
     ax.set_facecolor("0.8")                                                   # missing data
-    im = ax.pcolormesh(np.radians(lon), np.radians(lat), np.asarray(x, dtype=float)[cells], rasterized=True, **kw)
-    if outline is not None and np.asarray(outline).any():
-        ax.contour(np.radians(lo), np.radians(la), np.asarray(outline, dtype=float)[cells], [0.5], colors="k", linewidths=1)
+    im = ax.pcolormesh(np.radians(lon), np.radians(lat), pixels(x), rasterized=True, **kw)
+    if coast is not None:
+        ax.contour(np.radians(lo), np.radians(la), pixels(coast), [0.5], colors="k", linewidths=0.6)
     ax.set_title(title, fontsize=10)
     ax.set_xticks([])
     ax.set_yticks([])

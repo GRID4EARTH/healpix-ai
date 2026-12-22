@@ -2,7 +2,8 @@
 
 Can a convolutional network on the sphere forecast the anomaly of the sea-surface temperature (SST)
 several months ahead, up to the time scale of ENSO, and beat persistence and a linear inverse model?
-This is the [latent forecast tutorial](tutorials/latent_forecast.md) on real data: ERA5, 1979 to 2025.
+This is the method of the [latent forecast tutorial](tutorials/latent_forecast.md), on a finer grid and for
+months instead of days: ERA5, 1979 to 2025.
 
 ## The setting
 

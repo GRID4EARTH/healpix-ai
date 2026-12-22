@@ -91,7 +91,7 @@ Land in an ocean field, clouds, the outside of a swath: real maps have holes. Ma
    data;
 3. compute the loss on the valid cells of the target only.
 
-The [U-Net tutorial](../tutorials/unet.md) does the first two.
+The [U-Net tutorial](../tutorials/unet.md) does all three.
 
 ## Pitfalls
 
@@ -102,6 +102,10 @@ The [U-Net tutorial](../tutorials/unet.md) does the first two.
 * **Device.** healpix-analyse layers built with `device=None` go to the GPU when there is one. The
   blocks of healpix-ai pass the argument on: give it explicitly, then call `net.to(device)` for the
   ordinary PyTorch layers.
+* **Where on Earth?** A convolution is the same everywhere: it does not know the Pacific from the
+  Atlantic. When the place matters, add it as channels, as in the
+  [U-Net tutorial](../tutorials/unet.md), or let the last mean have weights, as in the
+  [ResNet tutorial](../tutorials/resnet.md).
 * **North.** The kernels know where north is. This is what you want for wind, waves and shadows. The
   orientation is undefined at the two poles.
 * **Group normalisation removes the amplitude of a map.** When the amplitude is the answer, as in an

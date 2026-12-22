@@ -1,7 +1,7 @@
-"""A toy planet: maps of storms, and a weather whose best possible forecast is known.
+"""Random maps, and a toy planet whose best possible forecast is known exactly.
 
-Everything is generated on the fly at a low level (4: 3072 cells of 3.7 degrees), so the
-tutorials need no download and never run out of training data.
+The random maps make the clouds of the U-Net tutorial.  The toy planet tells how close to
+perfection the forecasters of the latent tutorial are, which ERA5 cannot tell.
 """
 
 from __future__ import annotations
@@ -105,50 +105,8 @@ class ToyWeather(RandomField):
         return torch.stack([self.rho ** k * (p @ self._turn(w, k)) * hist[:, -1] for k in range(1, steps + 1)], 1)
 
 
-class StormMaps:
-    """Maps with 0 to 4 storms (compact lows) on a red-noise background.
-
-    ``sample`` returns ``x [n, 1, N]``, ``count [n]`` and ``mask [n, N]`` (the cells within 1.5
-    radii of a centre).  With ``gap=True`` a satellite-like swath is missing (NaN in ``x``).
-    """
-
-    max_storms = 4
-
-    def __init__(self, level: int = 4, device="cpu"):
-        self.field = RandomField(level, 16, device=device)
-        self.v, self.level, self.device = unit_vectors(level).to(device), level, device
-
-    def _points(self, *shape, generator=None):
-        p = torch.randn(*shape, 3, generator=generator, device=self.device)
-        return p / p.norm(dim=-1, keepdim=True)
-
-    def sample(self, n: int, *, gap: bool = False, generator=None):
-        g, k = generator, self.max_storms
-        c = self._points(n, k, generator=g)
-        for _ in range(100):                          # redraw the maps with two centres closer than 35 deg
-            d = (c @ c.mT) - 2 * torch.eye(k, device=self.device)
-            bad = (d > math.cos(math.radians(35))).flatten(1).any(1)
-            if not bad.any():
-                break
-            c[bad] = self._points(int(bad.sum()), k, generator=g)
-        count = torch.randint(0, k + 1, (n,), generator=g, device=self.device)
-        here = torch.arange(k, device=self.device) < count[:, None]
-        radius = torch.deg2rad(5 + 3 * torch.rand(n, k, 1, generator=g, device=self.device))
-        depth = 2 + 1.5 * torch.rand(n, k, 1, generator=g, device=self.device)
-        dist = torch.arccos((c @ self.v.T).clamp(-1, 1))                      # [n, k, N]
-        storms = (depth * torch.exp(-0.5 * (dist / radius) ** 2) * here[..., None]).sum(1)
-        mask = ((dist < 1.5 * radius) & here[..., None]).any(1)
-        x = self.field.to_map(self.field.noise(n, generator=g)) - storms
-        x = x + 0.2 * torch.randn(x.shape, generator=g, device=self.device)
-        if gap:                                       # the band seen by no orbit, along a great circle
-            pole = self._points(n, generator=g)
-            width = torch.deg2rad(8 + 8 * torch.rand(n, 1, generator=g, device=self.device))
-            x = x.masked_fill((pole @ self.v.T).abs() < torch.sin(width), float("nan"))
-        return x[:, None], count, mask
-
-
 class Neighbours:
-    """The 8 neighbours of every cell, for the baselines: smoothing and local minima."""
+    """The 8 neighbours of every cell, to smooth a map and to fill its holes step by step."""
 
     def __init__(self, level: int, device="cpu"):
         from healpix_geo import nested
@@ -162,11 +120,3 @@ class Neighbours:
             s = torch.cat([x[..., None], x[..., self.idx]], -1)
             x = torch.nanmean(s, -1)
         return x
-
-    def without_background(self, x, fine: int, coarse: int):
-        """A lightly smoothed map minus a strongly smoothed one: what is left is compact."""
-        s = self.smooth(x, fine)
-        return s - self.smooth(s, coarse - fine)
-
-    def minima(self, x):
-        return (x[..., None] < x[..., self.idx]).sum(-1) >= 7                 # 7 neighbours at a few corners

@@ -1,60 +1,27 @@
 {
- "parameters": 121093,
- "steps": 1000,
- "test_maps": 4000,
- "resnet": {
-  "accuracy": 0.780500054359436,
-  "mean_error": 0.22050000727176666
+ "train_days": 11323,
+ "test_days": 2922,
+ "scores": {
+  "always the mean": {
+   "rmse": 0.833655595779419,
+   "right_phase": 0.4418206810951233
+  },
+  "linear regression": {
+   "rmse": 0.4249638020992279,
+   "correlation": 0.887599766254425,
+   "right_phase": 0.7128679156303406
+  },
+  "ResNet, plain mean": {
+   "rmse": 0.534304141998291,
+   "correlation": 0.8144987225532532,
+   "right_phase": 0.6437371969223022
+  },
+  "ResNet": {
+   "rmse": 0.4920908808708191,
+   "correlation": 0.8874377012252808,
+   "right_phase": 0.6581109166145325
+  }
  },
- "minima": {
-  "accuracy": 0.452750027179718,
-  "mean_error": 0.7292500138282776,
-  "smoothing": [
-   1,
-   4
-  ],
-  "threshold": -0.7
- },
- "constant": {
-  "accuracy": 0.20500001311302185,
-  "mean_error": 1.196250081062317
- },
- "confusion_true_by_predicted": [
-  [
-   768,
-   31,
-   0,
-   0,
-   0
-  ],
-  [
-   34,
-   627,
-   97,
-   0,
-   0
-  ],
-  [
-   0,
-   91,
-   579,
-   148,
-   2
-  ],
-  [
-   0,
-   0,
-   129,
-   503,
-   185
-  ],
-  [
-   0,
-   0,
-   2,
-   159,
-   645
-  ]
- ],
- "minutes": 3.9
+ "parameters": 506145,
+ "minutes": 22.0
 }

@@ -1,25 +1,35 @@
 {
- "parameters": 170081,
- "steps": 800,
- "test_maps": 2000,
- "storm_cells": 0.014757812023162842,
- "gap_cells": 0.20720897614955902,
- "unet_iou": {
-  "seen": 0.5461949706077576,
-  "gap_edge": 0.24757222831249237,
-  "gap_heart": 0.018236380070447922
+ "parameters": 1214177,
+ "train_maps": 1132,
+ "test_maps": 255,
+ "hidden_ocean": 0.5523726940155029,
+ "far": 0.5852325558662415,
+ "rmse_celsius": {
+  "climatology": {
+   "hidden": 0.820002555847168,
+   "near": 0.8023734092712402,
+   "far": 0.8322706818580627
+  },
+  "neighbours": {
+   "hidden": 0.603897213935852,
+   "near": 0.4617479741573334,
+   "far": 0.687058687210083
+  },
+  "optimal interpolation": {
+   "hidden": 0.6078489422798157,
+   "near": 0.508719801902771,
+   "far": 0.6692718863487244
+  },
+  "U-Net": {
+   "hidden": 0.5478147864341736,
+   "near": 0.4277864694595337,
+   "far": 0.618944525718689
+  }
  },
- "threshold_iou": {
-  "seen": 0.2796376943588257,
-  "gap_edge": 0.13281753659248352,
-  "gap_heart": 0.0
+ "settings": {
+  "neighbours_steps": 160,
+  "patterns": 600,
+  "noise": 100.0
  },
- "threshold": {
-  "smoothing": [
-   1,
-   16
-  ],
-  "value": -1.0
- },
- "minutes": 3.8
+ "minutes": 31.4
 }

@@ -1,8 +1,8 @@
-# Forecast the weather in a latent space: LSTM and diffusion
+# Forecast the next ten days in a latent space: LSTM and diffusion
 
-Six maps in, the next twelve out. The forecast is not made on the maps but on a small summary of them,
-the **latent**. Two forecasters work on the same latents: an LSTM, which gives one forecast, and a
-diffusion model, which gives as many as you want.
+Four days of weather in, the next ten out. The forecast is not made on the maps but on a small summary
+of them, the **latent**. Two forecasters work on the same latents: an LSTM, which gives one forecast,
+and a diffusion model, which gives as many as you want.
 
 ```bash
 python -m healpix_ai.tutorials.latent
@@ -13,46 +13,41 @@ Code: [`healpix_ai/tutorials/latent.py`](../../healpix_ai/tutorials/latent.py).
 :::{admonition} At a glance
 :class: tip
 
-- **In**: six maps, `[batch, 6, 3072]`
-- **Out**: the next twelve maps; for the diffusion, as many times as you want
-- **Compared with**: persistence, and the best possible forecast, known exactly
+- **In**: pressure and temperature of four days, `[batch, 4, 2, 3072]`
+- **Out**: the next ten days; for the diffusion, as many times as you want
+- **Compared with**: persistence, climatology, a linear regression
 - **You learn**: autoencoders, ConvLSTM, diffusion, how to score an ensemble
 :::
 
-## The problem: a weather with a known limit
+![Pressure maps: truth and forecasts at 1, 3 and 10 days](../figures/latent_maps.png)
 
-The toy planet has waves carried around by a wind. They slowly fade, and random noise creates new ones
-([`toy.py`](../../healpix_ai/tutorials/toy.py), `ToyWeather`; it is the linear barotropic vorticity
-equation with a random forcing).
+*Pressure at sea level (red: high, blue: low), forecast from 1 to 4 January 2015. From top to bottom:
+1, 3 and 10 days ahead. After ten days the linear regression and the LSTM show little more than the
+usual weather of the season. The two diffusion members still look like weather, but not like the same one.*
 
-Two features make it a real forecasting problem:
+## The problem
 
-* **The wind is hidden.** It changes from one sequence to the next and is never given. One map does
-  not tell it; several maps do. A network without memory cannot do well.
-* **The future is partly random.** No forecast can guess the noise to come. For this planet the best
-  possible forecast can be computed exactly, so we know where the limit is.
+The data are daily means of ERA5 on 3072 cells: the pressure at sea level and the air temperature at
+2 m ([how they are prepared](index.md)). The usual value of the season is subtracted, then each
+variable is divided by its standard deviation. The networks learn on 1979–2009; the scores are those of
+2015–2022.
 
-```python
-from healpix_ai.tutorials.toy import ToyWeather
-
-planet = ToyWeather(level=4)
-waves, wind = planet.simulate(32, steps=18)      # 32 sequences of 18 steps
-maps = planet.to_map(waves)                      # [32, 18, 3072]
-```
+This is a small problem, not a weather service. A real forecast model uses the state of the whole
+atmosphere, at many heights and far finer. Two variables at the surface, on cells of 410 km, do not
+hold enough information to compete with it.
 
 ## Step 1: the latent space
 
 ```
-map, level 4 ─► encoder ─► latent, level 2 ─► decoder ─► map, level 4
-1 × 3072 values            8 × 192 values                1 × 3072 values
+maps, level 4 ─► encoder ─► latent, level 2 ─► decoder ─► maps, level 4
+2 × 3072 values             16 × 192 values               2 × 3072 values
 ```
 
 The autoencoder learns to copy its input through a narrow passage. The latent is still a map on
 HEALPix cells, with a north and neighbours, so the same convolutions apply to it.
 
-Why bother? One convolution on the latent covers four times more distance and sixteen times fewer
-cells. Here the latent has half as many values as the map. On real data, with several
-variables and finer levels, the gain is larger, and the latent also mixes the variables.
+Why bother? One convolution on the latent covers four times more distance on sixteen times fewer
+cells. The latent also mixes the variables: pressure and temperature become one state.
 
 Two details matter:
 
@@ -63,8 +58,8 @@ Two details matter:
 
 After this step the autoencoder is frozen, and the two forecasters never see a map again.
 
-On new maps, whose standard deviation is 1, the copy is wrong by 0.07. This is small beside the
-forecast errors below.
+The copy is not perfect: it is wrong by 0.13 standard deviation, about 0.9 hPa. No forecast made in
+this latent space can do better than that.
 
 ## Step 2: an LSTM, one forecast
 
@@ -77,78 +72,112 @@ m = torch.sigmoid(f + 1) * m + torch.sigmoid(i) * torch.tanh(new)
 h = torch.sigmoid(o) * torch.tanh(m)
 ```
 
-It reads the six known latents, then feeds its own forecasts back, twelve times. It is trained on
-these twelve steps at once with a squared error, so it learns to live with its own mistakes.
+It reads the four known latents, then feeds its own forecasts back, ten times. Five more channels tell
+it where each cell is and what day of the year it is. It is trained on the ten days at once with a
+squared error, so it learns to live with its own mistakes.
 
 With a squared error, the best answer to an uncertain future is the *mean* of the possible futures.
-The mean is smooth: waves that may be here or there cancel out. The LSTM is meant to be right on
+The mean is smooth: a low that may be here or there cancels out. The LSTM is meant to be right on
 average, not to look like weather.
 
 ## Step 3: a diffusion model, many forecasts
 
 A diffusion model learns to remove noise. To make a forecast, it starts from pure noise and cleans it
-step by step, looking at the last six latents. Another starting noise gives another forecast, just as
+step by step, looking at the last four latents. Another starting noise gives another forecast, just as
 plausible: this is an **ensemble**.
 
 ```python
-members = diffusion(history, steps=12, members=16)      # [batch, 16, 12, 8, 192]
+members = diffusion(history, season, steps=10, members=16)      # [batch, 16, 10, 16, 192]
 ```
 
-It forecasts the change over one step, and each member feeds its own result back. The noise schedule,
+It forecasts the change over one day, and each member feeds its own result back. The noise schedule,
 the loss and the sampler are those of the SST experiment
 ([`healpix_ai/models/diffusion.py`](../../healpix_ai/models/diffusion.py), EDM).
 
 ## The result
 
-On 64 new sequences, maps of standard deviation 1. RMS error:
+64 forecasts, started from days spread over 2015–2022. RMS error of the pressure, in hPa:
 
-| Lead (steps) | 1 | 4 | 8 | 12 |
+| Days ahead | 1 | 2 | 3 | 5 | 10 |
+|---|---|---|---|---|---|
+| Persistence: tomorrow is like today | 4.57 | 6.73 | 7.57 | 8.37 | 8.83 |
+| Climatology: the usual weather of the season | 6.49 | 6.44 | 6.39 | 6.44 | 6.44 |
+| Linear regression from the last two days | **2.74** | **4.50** | 5.32 | 6.03 | 6.35 |
+| LSTM | 3.05 | 4.61 | **5.27** | **5.90** | **6.32** |
+| Mean of 16 diffusion members | 2.85 | 4.66 | 5.51 | 6.27 | 6.61 |
+
+The same for the temperature, in °C:
+
+| Days ahead | 1 | 2 | 3 | 5 | 10 |
+|---|---|---|---|---|---|
+| Persistence | 1.31 | 1.97 | 2.26 | 2.50 | 2.69 |
+| Climatology | 2.18 | 2.17 | 2.16 | 2.15 | 2.16 |
+| Linear regression | **0.90** | **1.35** | **1.62** | 1.87 | 2.02 |
+| LSTM | 1.02 | 1.44 | 1.65 | **1.86** | **2.02** |
+| Mean of 16 diffusion members | 0.92 | 1.40 | 1.68 | 1.93 | 2.09 |
+
+CRPS of the pressure, in hPa, which judges the whole ensemble (lower is better):
+
+| Days ahead | 1 | 2 | 3 | 5 | 10 |
+|---|---|---|---|---|---|
+| LSTM | 1.94 | 2.95 | 3.40 | 3.79 | 4.06 |
+| Climatology: 16 days drawn from the past | 2.96 | 2.93 | 2.89 | 2.93 | 2.90 |
+| **Diffusion, 16 members** | **1.23** | **2.02** | **2.40** | **2.73** | **2.90** |
+
+The whole tutorial takes 45 minutes on a small GPU (Tesla T4) with the plain PyTorch layers: 13 for
+the autoencoder, 10 for the LSTM, 14 for the diffusion, the rest for the forecasts and the references.
+
+![RMS error, CRPS and contrast of the forecasts, for each day ahead](../figures/latent_scores.png)
+
+**For the single best guess, the linear regression is as good as the networks.** It wins for the first
+two days, when the copy error of the autoencoder counts most. The LSTM then takes a small lead, 3 %
+at most for the pressure, too little to conclude from 64 forecasts. With two variables at the surface, most
+of what can be forecast is linear. Always try the linear method first: without it, the LSTM would look
+like a success, with an error 30 % below that of persistence at five days.
+
+**For the uncertainty, the diffusion brings something the others do not have.** Each member keeps the
+contrast of real weather, to within 10 %, while the pressure maps of the LSTM lose three quarters of
+theirs in ten days. The spread of the members matches the error of their mean to within 8 %, so the
+ensemble knows how far it can be trusted. Its CRPS is far better than that of climatology in the first
+days. For the pressure the two meet after a week or so; for the temperature the diffusion is still 10 %
+better at ten days.
+
+**Nobody beats climatology by much for long.** At ten days the best error is 2 % below that of the usual
+weather for the pressure, and 7 % for the temperature, which changes more slowly.
+
+:::{admonition} How close is this to the best possible forecast?
+:class: note
+
+ERA5 cannot tell: nobody knows the best forecast that these two variables allow. A toy planet can.
+Its waves are carried by a hidden wind and renewed by random noise, so the best possible forecast can be
+computed exactly ([`toy.py`](../../healpix_ai/tutorials/toy.py)). The same networks, trained on it:
+
+| RMS error, steps ahead | 1 | 3 | 5 | 10 |
 |---|---|---|---|---|
-| Persistence: tomorrow is like today | 0.44 | 0.94 | 1.17 | 1.31 |
-| Best possible from one map only | 0.34 | 0.71 | 0.86 | 0.94 |
-| **LSTM** | **0.28** | **0.52** | **0.66** | **0.78** |
-| Mean of 16 diffusion members | 0.32 | 0.67 | 0.87 | 0.98 |
-| Best possible from the six maps | 0.27 | 0.50 | 0.63 | 0.74 |
+| Persistence | 0.44 | 0.83 | 1.01 | 1.22 |
+| Best possible from the last map only | 0.33 | 0.61 | 0.74 | 0.87 |
+| LSTM | 0.27 | 0.44 | 0.55 | 0.70 |
+| Mean of 16 diffusion members | 0.27 | 0.48 | 0.63 | 0.86 |
+| Best possible from the four maps | 0.26 | 0.43 | 0.54 | 0.68 |
 
-CRPS, which judges the whole ensemble (lower is better):
+The LSTM is about 5 % or less above the best possible error, and well below the best forecast from one map: it has found the
+hidden wind in the history. So the method can come close to the limit
+when the data hold the answer. The mean of the diffusion
+drifts away from the best forecast as the steps add up: it is trained on one step at a time, the LSTM
+on ten.
 
-| Lead (steps) | 1 | 4 | 8 | 12 |
-|---|---|---|---|---|
-| LSTM | 0.23 | 0.41 | 0.53 | 0.62 |
-| **Diffusion, 16 members** | **0.17** | **0.37** | **0.47** | **0.54** |
-| Best possible | 0.14 | 0.27 | 0.36 | 0.42 |
-
-The whole tutorial takes 25 minutes on a small GPU (Tesla T4) with the plain PyTorch layers: 3 for the
-autoencoder, 14 for the LSTM, 5 for the diffusion, the rest for the forecasts.
-
-![RMS error, CRPS and variability of the forecasts, per lead](../figures/latent_scores.png)
-
-**The LSTM is close to perfect.** Its error is 4 to 7 % above the best possible forecast at every lead. It is
-well below the best forecast from one map, so it has found the hidden wind in the history. The price
-is contrast: at lead 12 its maps have lost a fifth of their amplitude.
-
-**The diffusion is honest, but not sharp.** Each member looks like real weather, with the right
-contrast at every lead. The spread of the members matches the error of their mean to about 3 %, so the
-ensemble knows how far it can be trusted, and its CRPS beats that of the LSTM. But the mean of the
-members is clearly worse than the LSTM, and no better than the best forecast from one map after lead 6.
-
-One difference between the two may explain this: the LSTM is trained on twelve steps at once, the
-diffusion on one step at a time, and small errors in the wind add up from step to step. Good
-calibration is not enough: look at the error too.
-
-![Truth and forecasts at leads 1, 4 and 12](../figures/latent_maps.png)
-
-*The first test sequence.*
+Run it with `python -m healpix_ai.tutorials.latent --toy`.
+:::
 
 ### How to read the scores
 
 * **RMS error** rewards the mean of the possible futures. One member of an ensemble is always worse
   than the mean of the members: this is expected, not a fault.
 * **CRPS** compares a whole ensemble with what happened. For a single forecast it is the mean absolute
-error, so an LSTM and an ensemble can be compared.
+  error, so an LSTM and an ensemble can be compared.
 * **Spread over error**: in an honest ensemble the distance between the members equals the error of
   their mean. A ratio below 1 means that the ensemble is too sure of itself.
-* **Standard deviation of the maps**: a forecast that hedges loses its contrast.
+* **Contrast of the maps** (their standard deviation): a forecast that hedges loses it.
 
 ## Which one to choose?
 
@@ -156,15 +185,17 @@ error, so an LSTM and an ensemble can be compared.
 |---|---|---|
 | You get | one smooth forecast | as many plausible forecasts as you want |
 | Use it for | the best single guess | risks, extremes, uncertainty |
-| Cost of a forecast | 1 network call per step | 19 calls per step and per member |
+| Cost of a forecast | 1 network call per day | 19 calls per day and per member |
 
-Start with the LSTM. It is simpler, and its error tells you how much of the future can be forecast.
+Start with the linear regression, then the LSTM. Their errors tell how much of the future can be
+forecast. Take the diffusion when you need to know what else could happen.
 
 ## Try
 
-* Hide the history: set `HISTORY = 1`. The forecaster can no longer know the wind.
-* Real data: [the sea-surface temperature experiment](../sst_forecast.md) uses the same two stages on
-  ERA5. There, the first diffusion model did worse than the deterministic network. Always compare
-  the two.
+* More variables: add `u10`, or the pressure at another height, in the class `Era5`. This is the most
+  promising way to beat the linear regression.
+* A wider latent (`c` in `AutoEncoder`), to copy the maps better and win back the first two days.
+* Slower fields: [the sea-surface temperature experiment](../sst_forecast.md) uses the same two stages
+  to forecast the ocean months ahead.
 
 Next: [describe places without labels](../embedding.md).

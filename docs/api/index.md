@@ -47,12 +47,24 @@ documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
    healpix_ai.embedding.export.write_zarr
 ```
 
+## ERA5 for the tutorials
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.tutorials.era5.load
+   healpix_ai.tutorials.era5.anomalies
+   healpix_ai.tutorials.era5.period
+   healpix_ai.tutorials.era5.regrid
+   healpix_ai.tutorials.common.fit
+   healpix_ai.tutorials.common.draw_map
+```
+
 ## Toy planet
 
 ```{eval-rst}
 .. autoapisummary::
 
-   healpix_ai.tutorials.toy.StormMaps
    healpix_ai.tutorials.toy.ToyWeather
    healpix_ai.tutorials.toy.RandomField
    healpix_ai.tutorials.toy.Neighbours
@@ -73,6 +85,8 @@ documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
    healpix_ai.metrics.acc
    healpix_ai.metrics.index_correlation
    healpix_ai.tutorials.latent.crps
+   healpix_ai.tutorials.resnet.ridge
+   healpix_ai.tutorials.unet.OptimalInterpolation
 ```
 
 ## Every module

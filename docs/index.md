@@ -25,22 +25,22 @@ missing data.
 :link: tutorials/resnet
 :link-type: doc
 
-A class, a count, an index. **ResNet**: count the storms of a planet.
+A class, a count, an index. **ResNet**: find El Niño in the weather of one day.
 :::
 
 :::{grid-item-card} One answer per cell
 :link: tutorials/unet
 :link-type: doc
 
-A mask, a filled gap, a corrected field. **U-Net**: map the storms, with a gap in the data.
+A mask, a filled gap, a corrected field. **U-Net**: the temperature of the ocean under the clouds.
 :::
 
 :::{grid-item-card} The next maps of a sequence
 :link: tutorials/latent_forecast
 :link-type: doc
 
-One best forecast with an **LSTM**, or many plausible ones with a **diffusion** model, in a latent
-space.
+The weather of the next ten days: one best forecast with an **LSTM**, or many plausible ones with a
+**diffusion** model, in a latent space.
 :::
 
 :::{grid-item-card} A description of each place

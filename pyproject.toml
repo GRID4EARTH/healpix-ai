@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 era5 = ["requests", "numcodecs"]
-tutorials = ["scipy>=1.15", "matplotlib"]
+tutorials = ["scipy>=1.15", "matplotlib", "requests", "numcodecs"]
 docs = [
   "sphinx>=7.2",
   "pydata-sphinx-theme>=0.15",

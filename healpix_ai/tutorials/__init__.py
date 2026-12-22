@@ -1,8 +1,8 @@
-"""Classic networks on the sphere, each on a small problem with known references.
+"""Classic networks on the sphere, on ERA5, each compared with the simple methods of the field.
 
-    python -m healpix_ai.tutorials.resnet     # count the storms of a map
-    python -m healpix_ai.tutorials.unet       # map them, under a gap in the data
-    python -m healpix_ai.tutorials.latent     # forecast in a latent space: LSTM and diffusion
+    python -m healpix_ai.tutorials.resnet     # one answer per map: how strong is El Nino?
+    python -m healpix_ai.tutorials.unet       # one answer per cell: the ocean under the clouds
+    python -m healpix_ai.tutorials.latent     # the next days, in a latent space: LSTM and diffusion
 
-The pages are in ``docs/tutorials``.
+The pages are in ``docs/tutorials``.  The data are downloaded once, see :mod:`healpix_ai.tutorials.era5`.
 """

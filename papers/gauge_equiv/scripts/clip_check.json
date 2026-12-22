@@ -1,0 +1,519 @@
+[
+ {
+  "trend": "quad",
+  "clip": [
+   -6.085723876953125,
+   5.98480224609375
+  ],
+  "n_values": 942732,
+  "n_out": 318,
+  "frac_out": 0.0003373174985043469,
+  "n_above": 294,
+  "n_below": 24,
+  "n_cells": 73,
+  "excess_K": {
+   "min": 0.0018310546875,
+   "median": 0.85687255859375,
+   "p90": 2.6213195800781253,
+   "max": 5.95782470703125
+  },
+  "lat_bands": {
+   "|lat|<10": 0,
+   "10-30": 0,
+   "30-60": 188,
+   ">60": 130
+  },
+  "coastal": 258,
+  "sea_ice": 147,
+  "years": {
+   "2016": 23,
+   "2017": 10,
+   "2018": 15,
+   "2019": 13,
+   "2020": 36,
+   "2021": 24,
+   "2022": 31,
+   "2023": 68,
+   "2024": 92,
+   "2025": 6
+  },
+  "top_cells": [
+   {
+    "lat": 41.8,
+    "lon": 142.0,
+    "n": 24,
+    "coast": true,
+    "ice": false,
+    "max_anom": 9.33
+   },
+   {
+    "lat": 43.4,
+    "lon": 140.8,
+    "n": 18,
+    "coast": true,
+    "ice": false,
+    "max_anom": 9.6
+   },
+   {
+    "lat": 38.7,
+    "lon": 142.0,
+    "n": 17,
+    "coast": true,
+    "ice": false,
+    "max_anom": 11.53
+   },
+   {
+    "lat": 38.7,
+    "lon": 144.8,
+    "n": 15,
+    "coast": false,
+    "ice": false,
+    "max_anom": 9.89
+   },
+   {
+    "lat": 41.8,
+    "lon": 139.2,
+    "n": 13,
+    "coast": true,
+    "ice": false,
+    "max_anom": 6.94
+   },
+   {
+    "lat": 69.4,
+    "lon": 54.6,
+    "n": 12,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.28
+   },
+   {
+    "lat": 46.6,
+    "lon": 48.1,
+    "n": 11,
+    "coast": true,
+    "ice": false,
+    "max_anom": 8.56
+   },
+   {
+    "lat": 70.9,
+    "lon": 65.8,
+    "n": 11,
+    "coast": true,
+    "ice": true,
+    "max_anom": 11.94
+   },
+   {
+    "lat": 37.2,
+    "lon": 143.4,
+    "n": 11,
+    "coast": true,
+    "ice": false,
+    "max_anom": 8.08
+   },
+   {
+    "lat": 73.9,
+    "lon": 77.7,
+    "n": 9,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.24
+   },
+   {
+    "lat": 72.4,
+    "lon": 131.2,
+    "n": 9,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.61
+   },
+   {
+    "lat": 70.9,
+    "lon": 58.8,
+    "n": 8,
+    "coast": true,
+    "ice": true,
+    "max_anom": 10.73
+   },
+   {
+    "lat": 67.9,
+    "lon": 45.0,
+    "n": 8,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.74
+   },
+   {
+    "lat": 70.9,
+    "lon": -128.1,
+    "n": 8,
+    "coast": true,
+    "ice": true,
+    "max_anom": 10.69
+   },
+   {
+    "lat": 60.4,
+    "lon": 168.8,
+    "n": 7,
+    "coast": true,
+    "ice": true,
+    "max_anom": 8.78
+   }
+  ],
+  "mse": {
+   "heal_G1_N16": {
+    "unclipped": 0.5819233287414664,
+    "clipped_target": 0.5763037577626611,
+    "share_from_out_values": 0.0294214668679274
+   },
+   "flat_N16": {
+    "unclipped": 0.5987762661608014,
+    "clipped_target": 0.5931125239228857,
+    "share_from_out_values": 0.028992884753315497
+   }
+  }
+ },
+ {
+  "trend": "lin",
+  "clip": [
+   -6.183197021484375,
+   6.406005859375
+  ],
+  "n_values": 942732,
+  "n_out": 69,
+  "frac_out": 7.319153269433943e-05,
+  "n_above": 56,
+  "n_below": 13,
+  "n_cells": 27,
+  "excess_K": {
+   "min": 0.003662109375,
+   "median": 0.537384033203125,
+   "p90": 1.409967041015625,
+   "max": 2.2978515625
+  },
+  "lat_bands": {
+   "|lat|<10": 0,
+   "10-30": 0,
+   "30-60": 48,
+   ">60": 21
+  },
+  "coastal": 61,
+  "sea_ice": 28,
+  "years": {
+   "2016": 13,
+   "2017": 5,
+   "2018": 2,
+   "2019": 3,
+   "2020": 9,
+   "2021": 3,
+   "2022": 3,
+   "2023": 10,
+   "2024": 21
+  },
+  "top_cells": [
+   {
+    "lat": 46.6,
+    "lon": 48.1,
+    "n": 15,
+    "coast": true,
+    "ice": false,
+    "max_anom": 8.57
+   },
+   {
+    "lat": 38.7,
+    "lon": 144.8,
+    "n": 7,
+    "coast": false,
+    "ice": false,
+    "max_anom": 7.85
+   },
+   {
+    "lat": 45.0,
+    "lon": 46.5,
+    "n": 5,
+    "coast": true,
+    "ice": false,
+    "max_anom": 7.96
+   },
+   {
+    "lat": 48.1,
+    "lon": 53.0,
+    "n": 4,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.43
+   },
+   {
+    "lat": 38.7,
+    "lon": 142.0,
+    "n": 4,
+    "coast": true,
+    "ice": false,
+    "max_anom": 7.4
+   },
+   {
+    "lat": 69.4,
+    "lon": 54.6,
+    "n": 3,
+    "coast": true,
+    "ice": true,
+    "max_anom": 6.94
+   },
+   {
+    "lat": 75.3,
+    "lon": 85.5,
+    "n": 3,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.24
+   },
+   {
+    "lat": 46.6,
+    "lon": 51.2,
+    "n": 3,
+    "coast": true,
+    "ice": false,
+    "max_anom": 8.28
+   },
+   {
+    "lat": 49.7,
+    "lon": -65.0,
+    "n": 2,
+    "coast": true,
+    "ice": true,
+    "max_anom": 6.63
+   },
+   {
+    "lat": 70.9,
+    "lon": 58.8,
+    "n": 2,
+    "coast": true,
+    "ice": true,
+    "max_anom": 8.7
+   },
+   {
+    "lat": 70.9,
+    "lon": 65.8,
+    "n": 2,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.87
+   },
+   {
+    "lat": 73.9,
+    "lon": 77.7,
+    "n": 2,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.63
+   },
+   {
+    "lat": 45.0,
+    "lon": 49.5,
+    "n": 2,
+    "coast": true,
+    "ice": false,
+    "max_anom": 7.62
+   },
+   {
+    "lat": 40.2,
+    "lon": 143.4,
+    "n": 2,
+    "coast": true,
+    "ice": false,
+    "max_anom": 7.19
+   },
+   {
+    "lat": 46.6,
+    "lon": -63.6,
+    "n": 1,
+    "coast": true,
+    "ice": true,
+    "max_anom": 6.32
+   }
+  ],
+  "mse": {
+   "heal_G1_N16": {
+    "unclipped": 0.4739358154380118,
+    "clipped_target": 0.47327128883099606,
+    "share_from_out_values": 0.0074629865443428915
+   },
+   "flat_N16": {
+    "unclipped": 0.4730981290299378,
+    "clipped_target": 0.47243555409852156,
+    "share_from_out_values": 0.007452975253357151
+   }
+  }
+ },
+ {
+  "trend": "global",
+  "clip": [
+   -6.123590469360352,
+   6.649867057800293
+  ],
+  "n_values": 942732,
+  "n_out": 114,
+  "frac_out": 0.00012092514097325645,
+  "n_above": 106,
+  "n_below": 8,
+  "n_cells": 32,
+  "excess_K": {
+   "min": 0.0020551681518554688,
+   "median": 0.6196141242980957,
+   "p90": 1.8402375221252443,
+   "max": 3.0475168228149414
+  },
+  "lat_bands": {
+   "|lat|<10": 0,
+   "10-30": 0,
+   "30-60": 42,
+   ">60": 72
+  },
+  "coastal": 109,
+  "sea_ice": 78,
+  "years": {
+   "2016": 15,
+   "2017": 4,
+   "2018": 6,
+   "2019": 12,
+   "2020": 22,
+   "2021": 6,
+   "2022": 13,
+   "2023": 18,
+   "2024": 18
+  },
+  "top_cells": [
+   {
+    "lat": 46.6,
+    "lon": 48.1,
+    "n": 13,
+    "coast": true,
+    "ice": false,
+    "max_anom": 8.07
+   },
+   {
+    "lat": 45.0,
+    "lon": 46.5,
+    "n": 10,
+    "coast": true,
+    "ice": false,
+    "max_anom": 9.34
+   },
+   {
+    "lat": 70.9,
+    "lon": 65.8,
+    "n": 8,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.6
+   },
+   {
+    "lat": 75.3,
+    "lon": 76.5,
+    "n": 7,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.12
+   },
+   {
+    "lat": 73.9,
+    "lon": 69.5,
+    "n": 6,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.77
+   },
+   {
+    "lat": 72.4,
+    "lon": 131.2,
+    "n": 6,
+    "coast": true,
+    "ice": true,
+    "max_anom": 8.43
+   },
+   {
+    "lat": 70.9,
+    "lon": 58.8,
+    "n": 5,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.7
+   },
+   {
+    "lat": 73.9,
+    "lon": 77.7,
+    "n": 5,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.46
+   },
+   {
+    "lat": 73.9,
+    "lon": 118.6,
+    "n": 5,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.44
+   },
+   {
+    "lat": 48.1,
+    "lon": 53.0,
+    "n": 4,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.56
+   },
+   {
+    "lat": 72.4,
+    "lon": 63.8,
+    "n": 4,
+    "coast": true,
+    "ice": true,
+    "max_anom": 9.21
+   },
+   {
+    "lat": 73.9,
+    "lon": 61.4,
+    "n": 3,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.46
+   },
+   {
+    "lat": 45.0,
+    "lon": 49.5,
+    "n": 3,
+    "coast": true,
+    "ice": false,
+    "max_anom": 7.71
+   },
+   {
+    "lat": 70.9,
+    "lon": -162.7,
+    "n": 3,
+    "coast": true,
+    "ice": true,
+    "max_anom": 7.56
+   },
+   {
+    "lat": 75.3,
+    "lon": 85.5,
+    "n": 3,
+    "coast": true,
+    "ice": true,
+    "max_anom": 8.69
+   }
+  ],
+  "mse": {
+   "heal_G1_N16": {
+    "unclipped": 0.34757747812811485,
+    "clipped_target": 0.3461305773470963,
+    "share_from_out_values": 0.018938249212548584
+   },
+   "flat_N16": {
+    "unclipped": 0.3631149273638726,
+    "clipped_target": 0.3616558631263962,
+    "share_from_out_values": 0.018347665709737348
+   }
+  }
+ }
+]

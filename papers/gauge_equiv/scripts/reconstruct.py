@@ -328,8 +328,13 @@ def build(spec, device):
 def run(spec, seed, D, a, device):
     name = spec.replace(":", "_") + "_s%d" % seed + (("_" + a.tag) if a.tag else "")
     path = os.path.join(OUT, name + ".json")
+    pred = os.path.join(OUT, name + "_pred_test.npy")
     if os.path.exists(path):
-        return
+        saved = os.path.exists(pred)
+        if saved or not a.need_predictions:
+            print("SKIP %s: record present%s" % (
+                name, "" if saved else ", test predictions not on disk (see --need-predictions)"), flush=True)
+            return
     xt, yt, mt = D["train"]
     xv, yv, mv = D["valid"]
     mask, inv = D["mask"], D["inv"]
@@ -396,7 +401,7 @@ def run(spec, seed, D, a, device):
         res["scores_test"] = scores(Ps, D["raw"]["test"], inv, mask, D["clip"])
         res["trend"] = TREND
         os.makedirs(OUT, exist_ok=True)
-        np.save(os.path.join(OUT, name + "_pred_test.npy"), Ps.astype(np.float16))
+        np.save(pred, Ps.astype(np.float16))
     os.makedirs(OUT, exist_ok=True)
     json.dump(res, open(path + ".tmp", "w"))
     os.replace(path + ".tmp", path)
@@ -426,6 +431,10 @@ def main():
     p.add_argument("--rotate-physwind", action="store_true", help="with --rotate: wind left in the frame of the physics")
     p.add_argument("--wind-frame", default="", help="cosmo | projected_ref | pref<lon>_<lat>: wind in that kernel frame")
     p.add_argument("--train-years", type=int, default=0, help="train on the last N years only")
+    p.add_argument("--need-predictions", action="store_true",
+                   default=os.environ.get("NEED_PREDICTIONS", "0") == "1",
+                   help="train again, and replace the record of, the runs whose test predictions are not on "
+                        "disk; NEED_PREDICTIONS=1 does the same for the chains and the sbatch files")
     a = p.parse_args()
     global OUT, TREND, NSIDE, ISO, ROTATE, TARGET, ROUNDTRIP, WIND_FRAME, PHYSWIND
     PHYSWIND = a.rotate_physwind

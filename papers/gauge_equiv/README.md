@@ -88,5 +88,23 @@ From `scripts/` (each chain skips the runs whose JSON already exists):
 `python pareto_figure.py pareto_agg.txt fig4_pareto_indep.pdf` and
 `python frames_figure.py review_scores.json fig6_frames.pdf`.
 
+The run records (JSON) are stored here, the test predictions (`*_pred_test.npy`) are not, and the
+skill maps, `rescore.py`, `bootstrap.py` and `review_scores.py` read them. In a fresh checkout they
+are made by training the runs again: `--need-predictions`, or `NEED_PREDICTIONS=1` in the
+environment of the chains and of the sbatch files, trains the runs whose predictions are not on
+disk and replaces their record. For the skill maps:
+
+```bash
+python reconstruct.py --need-predictions --tag a100 --seeds 0 1 2 --runs pix heal:G1:N16 flat:N16
+python skill_maps.py
+```
+
+The other runs of the main comparison take the same command with `heal:G1:N32 flat:N32 gcn:N32
+gat:N32`, and those of the later comparisons are listed in the `ge_review*.sbatch` files.
+
+The forecasting U-Nets (`e1_pareto.py`) build their arrays by executing the data cells of
+`data_prep/CNN_ecmwf-HEAL.ipynb`, in which `data_path` must be set as above (`--notebook` gives
+another copy; `--nside` replaces the value of the notebook).
+
 The main runs were made on an NVIDIA RTX PRO 6000 (Pangeo EOSC), the controls on
 NVIDIA A100 GPUs (Ifremer cluster).

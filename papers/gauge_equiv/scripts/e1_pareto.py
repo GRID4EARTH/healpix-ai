@@ -1,6 +1,6 @@
 """E1: parameter-efficiency sweep of the Healpix_UNET families (Pareto fronts).
 
-Run from Healpix_UNET/Notebooks:
+Run from scripts/, with data_path set in ../data_prep/CNN_ecmwf-HEAL.ipynb (README, "Data"):
 
     python e1_pareto.py --families heal heal4 gcn gat flat --N 4 8 16 32 64 128 --seeds 0 1 2
 
@@ -30,6 +30,7 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 OUT = os.path.join(HERE, "runs_e1")
+NOTEBOOK = os.path.join(HERE, "..", "data_prep", "CNN_ecmwf-HEAL.ipynb")
 SKIP_CELLS = {6, 7, 8}          # convolution demos of the notebook
 MAX_N = {"heal4": 64, "heal": 128, "flat": 128}           # 4 gauges x 128 channels does not fit in 96 GB at batch 16
 TAU = 10.0                      # lead weighting exp(-k/TAU) of the notebooks' temporal_loss
@@ -61,8 +62,9 @@ def strip_magics(src):
     return "\n".join(l for l in src.split("\n") if not l.lstrip().startswith(("!", "%")))
 
 
-def build_data(nside, last_cell=30):
-    nb = json.load(open(os.path.join(HERE, "CNN_ecmwf-HEAL.ipynb")))
+def build_data(nside, last_cell=30, notebook=NOTEBOOK):
+    with open(notebook, encoding="utf-8") as f:
+        nb = json.load(f)
     ns = {"__name__": "e1data"}
     for i, c in enumerate(nb["cells"]):
         if c["cell_type"] != "code" or i in SKIP_CELLS or i > last_cell:
@@ -216,10 +218,12 @@ def main():
     p.add_argument("--weight-decay", type=float, default=1e-6)
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--time-only", action="store_true", help="one epoch per config, print its time")
+    p.add_argument("--notebook", default=NOTEBOOK, help="notebook whose data cells build the arrays")
     args = p.parse_args()
+    args.notebook = os.path.abspath(args.notebook)      # before the change of directory
     os.chdir(HERE)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    d = build_data(args.nside)
+    d = build_data(args.nside, notebook=args.notebook)
     # persistence: SST (last variable) of the last input month of each test sample
     lag = d["tab"][-1]
     d["pers_test"] = np.stack([d["test_map"][k + lag, -1] for k in range(d["x_test"].shape[0])])

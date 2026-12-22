@@ -6,6 +6,7 @@ groups:
   - {name: r20, level: 19, channels: [b05, b06, b07, b8a, b11, b12]}
 token_level: 16
 image_level: 12
+overlap: 1.5                  # patches of 24 px (level 20) and 12 px (level 19): no ground left unread
 holdout_level: 7
 holdout_every: 10
 dim: 384

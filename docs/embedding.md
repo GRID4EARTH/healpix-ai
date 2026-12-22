@@ -15,8 +15,8 @@ resolutions can be mixed. Sentinel-2 is the worked example at the end.
 | `token_level` | the detail of the result: one embedding per cell | 16 (100 m) |
 | `image_level` | the context: the tokens of one cell are processed together | 12 (1.6 km, 256 tokens) |
 
-A token is a square of `2**(level - token_level)` pixels, here 16 × 16 at level 20 and 8 × 8 at
-level 19. A token is not alone: attention lets it use the whole image, so its embedding describes
+A cell of `token_level` holds `2**(level - token_level)` pixels per side, here 16 at level 20 and 8
+at level 19. A token is not alone: attention lets it use the whole image, so its embedding describes
 100 m of ground *in its 1.6 km context*.
 
 Which token size?
@@ -76,10 +76,11 @@ The patches are cut with `HealPixPatches` from healpix-analyse. They are north-u
 sphere, whatever the orientation of the cells. `mode="nested"` takes the cells as they are,
 without interpolation, but the orientation then follows the HEALPix base cells.
 
-North-up squares do not tile the diamond-shaped cells exactly: with the default `overlap: 1`, 6 to
-12 % of the ground, depending on the latitude, is read by no token. `overlap: 2` makes each patch
-twice as wide as its cell. Nothing is missed, for four times the storage. Use it when small objects
-matter.
+North-up squares do not tile the diamond-shaped cells exactly. With patches as wide as their cell
+(`overlap: 1`), 4 to 12 % of the ground, depending on the latitude, is read by no token. The
+default, `overlap: 1.5`, makes the patches half as wide again: they share their edges and all the
+ground is read, for 2.25 times the storage. There is still one embedding per cell. The patch must
+keep an even margin: a group with 2 pixels per cell needs `overlap: 2`.
 
 ## 4. Train
 

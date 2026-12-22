@@ -8,6 +8,16 @@ from pathlib import Path
 import yaml
 
 
+def patch_width(level: int, token_level: int, overlap: float = 1.0) -> int:
+    """Pixels per side of a token: ``overlap`` times the width of its cell."""
+    base = 2 ** (level - token_level)
+    n = overlap * base
+    if overlap < 1 or overlap > 4 or n != int(n) or (int(n) - base) % 2:
+        raise ValueError(f"overlap {overlap} at level {level}: the patch would have {n:g} pixels per side; it needs "
+                         f"the {base} of its cell plus an even number (overlap 1 to 4).")
+    return int(n)
+
+
 @dataclass
 class EmbedConfig:
     # --- data -----------------------------------------------------------------
@@ -18,7 +28,7 @@ class EmbedConfig:
         {"name": "r20", "level": 19, "channels": ["b05", "b06", "b07", "b8a", "b11", "b12"]}])
     token_level: int = 16                  # one embedding per cell of this level
     image_level: int = 12                  # context: the tokens of one cell of this level
-    overlap: int = 1                       # 2: patches twice as wide as their cell, no ground left unread
+    overlap: float = 1.5                   # patch width / cell width; at 1, 4 to 12 % of the ground is not read
     holdout_level: int = 7                 # validation split: whole cells of this level ...
     holdout_every: int = 10                # ... one in this many
     # --- cell id and date given to the network ----------------------------------
@@ -73,8 +83,8 @@ class EmbedConfig:
         for g in self.groups:
             if g["level"] < self.token_level:
                 raise ValueError(f"group {g['name']}: its level must be >= token_level.")
-        if self.overlap < 1 or self.overlap & (self.overlap - 1):
-            raise ValueError("overlap must be a power of 2.")
+        for g in self.groups:
+            patch_width(g["level"], self.token_level, self.overlap)
         if len({g["name"] for g in self.groups}) != len(self.groups):
             raise ValueError("group names must be unique.")
 
@@ -84,7 +94,7 @@ class EmbedConfig:
 
     def group_shapes(self) -> dict:
         """``{name: (channels, pixels per token side)}``."""
-        return {g["name"]: (len(g["channels"]), self.overlap * 2 ** (g["level"] - self.token_level))
+        return {g["name"]: (len(g["channels"]), patch_width(g["level"], self.token_level, self.overlap))
                 for g in self.groups}
 
     @classmethod

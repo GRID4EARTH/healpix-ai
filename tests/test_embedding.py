@@ -13,7 +13,7 @@ from healpix_ai.embedding.ssl import SelfDistillation, random_mask, sinkhorn
 from healpix_ai.embedding.tokens import _unit, children, date_features, token_offsets
 
 torch.set_num_threads(4)
-GROUPS = [{"name": "fine", "level": 12, "channels": ["a", "b"]}, {"name": "coarse", "level": 11, "channels": ["c"]}]
+GROUPS = [{"name": "fine", "level": 13, "channels": ["a", "b"]}, {"name": "coarse", "level": 12, "channels": ["c"]}]
 SMALL = dict(groups=GROUPS, token_level=10, image_level=7, holdout_level=5, holdout_every=4, dim=32, depth=2,
              heads=2, registers=1, prototypes=32, head_hidden=32, head_bottleneck=16, batch_size=8, epochs=2,
              warmup_epochs=1, num_workers=0, local_views=2)
@@ -69,25 +69,39 @@ def test_tokens_holes_and_nested_mode():
         extract_tokens(x, dom[::-1], level, tok, tl)
 
 
-@pytest.mark.parametrize("lat", [2.0, 48.0, 75.0])
-def test_overlap_reads_all_the_ground(lat):
+@pytest.mark.parametrize("lat", [0.0, 15.0, 48.0, 75.0])
+@pytest.mark.parametrize("level", [13, 14])
+def test_overlap_reads_all_the_ground(lat, level):
     from healpix_geo import nested
-    im = np.asarray(nested.lonlat_to_healpix(np.array([5.0]), np.array([lat]), 7, ellipsoid="WGS84")).astype(np.int64)
-    ring = np.unique(np.asarray(nested.kth_neighbourhood(im.astype(np.uint64), 7, 1)).astype(np.int64))
-    dom, tok = children(ring, 7, 14).ravel(), children(ring, 7, 10).ravel()
-    lost = {}
-    for overlap in (1, 2):
-        # a cell that no token reads has a zero gradient
-        from healpix_analyse import HealPixPatches
-        op = HealPixPatches(14, 16 * overlap, cell_ids=dom, centre_ids=tok, centres=10, ellipsoid="WGS84",
-                            backend="torch", device="cpu")
-        x = torch.zeros(1, 1, dom.size, requires_grad=True)
-        op(x).sum().backward()
-        lost[overlap] = float((x.grad[0, 0][torch.as_tensor(dom // 4 ** 7 == im[0])] < 1e-6).float().mean())
-    assert lost[2] == 0 and 0 < lost[1] < 0.15
-    y = extract_tokens(np.ones((1, dom.size), np.float32), dom, 14, children(im, 7, 10).ravel(), 10, overlap=2)
-    assert y.shape[-1] == 32 and np.allclose(y, 1.0)
+    im = np.asarray(nested.lonlat_to_healpix(np.array([5.0]), np.array([lat]), 8, ellipsoid="WGS84")).astype(np.int64)
+    ring = np.unique(np.asarray(nested.kth_neighbourhood(im.astype(np.uint64), 8, 1)).astype(np.int64))
+    dom, tok = children(ring[ring >= 0], 8, level).ravel(), children(ring[ring >= 0], 8, 10).ravel()
+    inside = np.flatnonzero(dom // 4 ** (level - 8) == im[0])
 
+    def unread(overlap):
+        """Share of the cells of the image whose value changes no token (each cell has its own spike)."""
+        rng = np.random.default_rng(0)
+        x = np.zeros((1, dom.size), np.float32)
+        y0 = extract_tokens(x, dom, level, tok, 10, overlap=overlap)
+        lost = 0
+        some = rng.choice(inside, 60, replace=False)
+        for k in some:
+            x[0, k] = 1
+            lost += np.array_equal(extract_tokens(x, dom, level, tok, 10, overlap=overlap), y0)
+            x[0, k] = 0
+        return lost / len(some)
+    assert unread(1.5) == 0
+
+
+def test_overlap_is_a_centred_margin():
+    tok = children([REGION], 3, 10)[0][5000:5010]
+    dom = np.unique(children(np.arange(tok[0] // 256 - 1, tok[-1] // 256 + 2), 6, 14).ravel())
+    x = field(dom, 14)
+    a, b = extract_tokens(x, dom, 14, tok, 10), extract_tokens(x, dom, 14, tok, 10, overlap=1.5)
+    assert a.shape[-1] == 16 and b.shape[-1] == 24
+    assert np.allclose(b[..., 4:20, 4:20], a, equal_nan=True, atol=1e-6)
+    with pytest.raises(ValueError, match="even number"):
+        EmbedConfig(token_level=16, groups=[{"name": "g", "level": 17, "channels": ["a"]}])
 
 def test_offsets_follow_the_hierarchy():
     xy = token_offsets([REGION * 4 ** 4], 7, 10)[0]
@@ -130,10 +144,14 @@ def test_sinkhorn_and_masks():
     assert 0.3 < m.any(1).float().mean() < 0.7 and m.float().mean(1).max() <= 0.55
 
 
+def ds_shape(ds):
+    return tuple(ds[0]["fine"].shape), tuple(ds[0]["coarse"].shape)
+
+
 def test_split_is_geographic(cfg):
     tr, va = TokenDataset(cfg, "train"), TokenDataset(cfg, "val")
     a, b = set(tr.image_ids // 16), set(va.image_ids // 16)
-    assert a and b and not a & b and len(tr) + len(va) == 192
+    assert ds_shape(tr) == ((64, 2, 12, 12), (64, 1, 6, 6)) and a and b and not a & b and len(tr) + len(va) == 192
 
 
 def test_model_inputs(cfg):

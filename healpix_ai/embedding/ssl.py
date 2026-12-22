@@ -1,0 +1,176 @@
+"""Self-supervised objective: self-distillation (DINO) and masked tokens (iBOT), as in DINOv2.
+
+The student sees changed, cropped and masked views; the teacher, a moving average of the
+student, sees the unmasked global views and gives the targets.
+
+Crops follow the HEALPix hierarchy, at a fixed ground scale (no zoom): a global view is three
+of the four children of the image cell, a local view is one child.  Masks hide whole cells one
+level above the tokens.
+"""
+
+from __future__ import annotations
+
+import copy
+
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+from .config import EmbedConfig
+from .model import HealpixEmbedder
+
+
+class Head(nn.Module):
+    def __init__(self, dim, hidden, bottleneck, prototypes):
+        super().__init__()
+        self.mlp = nn.Sequential(nn.Linear(dim, hidden), nn.GELU(), nn.Linear(hidden, hidden), nn.GELU(),
+                                 nn.Linear(hidden, bottleneck))
+        for m in self.mlp:
+            if isinstance(m, nn.Linear):
+                nn.init.trunc_normal_(m.weight, std=0.02)
+                nn.init.zeros_(m.bias)
+        self.last = nn.Parameter(torch.randn(prototypes, bottleneck))
+
+    def forward(self, x):
+        x = self.mlp(x)
+        with torch.autocast(x.device.type, enabled=False):              # logits in full precision
+            return F.normalize(x.float(), dim=-1, eps=1e-6) @ F.normalize(self.last.float(), dim=-1).T
+
+
+@torch.no_grad()
+def sinkhorn(logits, temp: float, iters: int = 3):
+    """Balanced assignment of the samples to the prototypes (rows sum to 1)."""
+    q = (logits.float() / temp)
+    q = torch.exp(q - q.max())
+    B, K = q.shape
+    for _ in range(iters):
+        q = q / q.sum(0, keepdim=True).clamp_min(1e-30) / K
+        q = q / q.sum(1, keepdim=True).clamp_min(1e-30) / B
+    return q * B
+
+
+def koleo(x):
+    """Spreads the embeddings of a batch: minus the mean log distance to the nearest neighbour."""
+    x = F.normalize(x.float(), dim=-1, eps=1e-6)
+    with torch.no_grad():
+        s = x @ x.T
+        s.fill_diagonal_(-2)
+        nn_ = s.argmax(1)
+    return -torch.log((x - x[nn_]).norm(dim=-1) + 1e-6).mean()
+
+
+def random_mask(B: int, T: int, prob: float, ratio, device) -> torch.Tensor:
+    """Masks of whole groups of four sibling tokens, on a share ``prob`` of the samples."""
+    r = torch.empty(B, 1, device=device).uniform_(*ratio) * (torch.rand(B, 1, device=device) < prob)
+    n = T // 4
+    rank = torch.rand(B, n, device=device).argsort(1).argsort(1)
+    return (rank < (r * n).round()).repeat_interleave(4, dim=1)
+
+
+class SelfDistillation(nn.Module):
+    def __init__(self, cfg: EmbedConfig, stats: dict | None = None):
+        super().__init__()
+        self.cfg = cfg
+        net = HealpixEmbedder(cfg)
+        if stats is not None:
+            net.tokenizer.set_statistics(stats)
+        h = (cfg.dim, cfg.head_hidden, cfg.head_bottleneck, cfg.prototypes)
+        self.student = nn.ModuleDict({"net": net, "image": Head(*h), "token": Head(*h)})
+        self.teacher = copy.deepcopy(self.student).requires_grad_(False).eval()
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.teacher.eval()
+        return self
+
+    @torch.no_grad()
+    def update_teacher(self, m: float):
+        s, t = list(self.student.parameters()), list(self.teacher.parameters())
+        torch._foreach_lerp_(t, s, 1 - m)
+
+    # ---- views -----------------------------------------------------------------
+    def _augment(self, x: dict) -> dict:
+        c = self.cfg
+        names = list(x)
+        B, dev = x[names[0]].shape[0], x[names[0]].device
+        gain = 1 + c.aug_gain * torch.randn(B, 1, 1, 1, 1, device=dev)
+        drop = torch.rand(B, len(names), device=dev) < c.aug_group_drop
+        drop &= ~drop.all(1, keepdim=True)
+        out = {}
+        for i, n in enumerate(names):
+            v = x[n]
+            C = v.shape[2]
+            tok = self.student["net"].tokenizer
+            zero = (getattr(tok, "mean_" + n) / getattr(tok, "std_" + n))[:, None, None]
+            g = gain * (1 + c.aug_channel_gain * torch.randn(B, 1, C, 1, 1, device=dev))
+            v = (v + zero) * g - zero                       # a gain on the physical values
+            v = v + c.aug_offset * torch.randn(B, 1, C, 1, 1, device=dev) + c.aug_noise * torch.randn_like(v)
+            out[n] = v.masked_fill(drop[:, i, None, None, None, None], float("nan"))
+        return out
+
+    @staticmethod
+    def _crop(x: dict, xy, quads):
+        """Keep the children ``quads [B, q]`` (0-3) of each image."""
+        T = xy.shape[1]
+        idx = (quads[..., None] * (T // 4) + torch.arange(T // 4, device=xy.device)).flatten(1)
+        row = torch.arange(len(idx), device=xy.device)[:, None]
+        return {n: v[row, idx] for n, v in x.items()}, xy[row, idx]
+
+    def _meta(self, batch, known: bool):
+        """Cell id with a random precision and date, each hidden with probability ``meta_drop``."""
+        c = self.cfg
+        if not known:
+            return {}
+        ids = batch["image_id"]
+        B, dev = len(ids), ids.device
+        depth = torch.randint(0, c.image_level + 1, (B,), device=dev)
+        depth = torch.where(torch.rand(B, device=dev) < c.meta_drop, -1, depth)
+        return dict(image_id=ids, year=batch["year"], doy=batch["doy"], cell_depth=depth,
+                    date_known=torch.rand(B, device=dev) >= c.meta_drop)
+
+    # ---- loss ------------------------------------------------------------------
+    def forward(self, batch: dict, teacher_temp: float):
+        c, S, H = self.cfg, self.student, self.teacher
+        x = S["net"].tokenizer.normalise({g["name"]: batch[g["name"]] for g in c.groups})
+        xy = batch["xy"]
+        B, dev = xy.shape[0], xy.device
+        order = torch.rand(2 + c.local_views, B, 4, device=dev).argsort(-1)
+
+        globals_ = [self._crop(self._augment(x), xy, order[i, :, :3]) for i in range(2)]
+        gx = {n: torch.cat([g[0][n] for g in globals_]) for n in x}
+        gxy = torch.cat([g[1] for g in globals_])
+        two = {k: torch.cat([batch[k]] * 2) for k in ("image_id", "year", "doy")}
+        mask = random_mask(2 * B, gxy.shape[1], c.mask_prob, c.mask_ratio, dev)
+
+        with torch.no_grad():
+            t_img, t_tok = H["net"](gx, gxy, **self._meta(two, c.teacher_meta))
+            target = sinkhorn(H["image"](t_img), teacher_temp).view(2, B, -1).flip(0)   # the other view
+            target_tok = sinkhorn(H["token"](t_tok[mask]), teacher_temp) if mask.any() else None
+
+        s_img, s_tok = S["net"](gx, gxy, **self._meta(two, True), mask=mask)
+
+        def ce(logits, q):
+            return -(q * F.log_softmax(logits / c.student_temp, -1)).sum(-1).mean()
+
+        loss_g = ce(S["image"](s_img), target.flatten(0, 1))
+        loss = {"image": loss_g}
+        if c.local_views:
+            L = c.local_views
+            loc = [self._crop(self._augment(x), xy, order[2 + i, :, :1]) for i in range(L)]
+            rep = {k: torch.cat([batch[k]] * L) for k in ("image_id", "year", "doy")}
+            l_img, _ = S["net"]({n: torch.cat([v[0][n] for v in loc]) for n in x},
+                                torch.cat([v[1] for v in loc]), **self._meta(rep, True))
+            loss_l = ce(S["image"](l_img), target.mean(0).repeat(L, 1))
+            loss["image"] = (loss_g + L * loss_l) / (1 + L)
+        zero = s_img.sum() * 0.0
+        loss["token"] = ce(S["token"](s_tok[mask]), target_tok) if target_tok is not None else zero
+        loss["koleo"] = 0.5 * sum(koleo(v) for v in s_img.chunk(2)) if c.koleo_weight and B > 1 else zero
+        total = loss["image"] + c.patch_weight * loss["token"] + c.koleo_weight * loss["koleo"]
+        logs = {k: v.detach() for k, v in loss.items()}
+        # entropy of the targets, and of their mean: collapse shows as the second one falling to 0
+        p = target.flatten(0, 1)
+        logs["target_entropy"] = -(p * (p + 1e-12).log()).sum(-1).mean()
+        # the student keeps its token head in the graph even when nothing is masked
+        if target_tok is None:
+            total = total + 0.0 * S["token"](s_tok[:1, :1].flatten(0, 1)).sum()
+        return total, logs

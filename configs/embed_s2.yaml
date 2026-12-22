@@ -1,0 +1,17 @@
+# Sentinel-2 L2A: 10 m bands at level 20 (6.2 m), 20 m bands at level 19.
+# One embedding per level-16 cell (100 m); context of one level-12 cell (1.6 km, 256 tokens).
+data_root: data/s2_tokens
+groups:
+  - {name: r10, level: 20, channels: [b02, b03, b04, b08]}
+  - {name: r20, level: 19, channels: [b05, b06, b07, b8a, b11, b12]}
+token_level: 16
+image_level: 12
+holdout_level: 7
+holdout_every: 10
+dim: 384
+depth: 12
+heads: 6
+epochs: 100
+batch_size: 256
+num_workers: 8
+out_dir: runs/embed_s2

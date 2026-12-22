@@ -42,6 +42,12 @@ forcing t+1 ──────────── forcing encoder ┘            
   model on the one-step residual; rolled out with re-encoding, it gives an
   ensemble whose spread grows with lead time.
 
+## Train your own embedder
+
+[`docs/embedding.md`](docs/embedding.md) explains how to train an embedder on your own HEALPix data,
+without labels, and to write the embeddings as a HEALPix map (`healpix_ai.embedding`; example on
+Sentinel-2).
+
 ## Usage
 
 ```bash

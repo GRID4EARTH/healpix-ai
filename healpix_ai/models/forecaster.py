@@ -84,6 +84,8 @@ class _Decoder(nn.Module):
 
 
 class LatentForecaster(nn.Module):
+    """Encoder, propagator in the latent space, decoder: the SST forecaster."""
+
     def __init__(self, level: int, n_state: int, n_forcing: int, n_hist: int = 2,
                  widths=(32, 64, 96, 128), n_prop_blocks: int = 4, n_season: int = 4,
                  n_static: int = 1, pe_frequencies: int = 2, prop_attention: bool = True,

@@ -1,89 +1,73 @@
 # healpix-ai
 
-Deep learning on HEALPix grids, built on
-[healpix-analyse](https://github.com/GRID4EARTH/healpix-analyse). Every spatial
-layer (gauge convolution, strided and transposed convolution, masked group
-norm, positional encoding) is a healpix-analyse layer; this package adds the
-data pipeline, the models and the experiments.
+Deep learning for data on the sphere: weather, ocean, climate, satellite images.
 
-## First experiment: ERA5 sea-surface temperature, months ahead
+The data live on [HEALPix](docs/start/basics.md) cells, which all have the same area and leave no edge and
+no distorted pole. The layers (convolution, resampling, normalisation, attention) come from
+[healpix-analyse](https://github.com/GRID4EARTH/healpix-analyse). This package builds the networks
+with them, trains them and measures what they are worth.
 
-Can a convolutional network on the sphere forecast the SST anomaly several
-months ahead, up to the scale of ENSO, and beat persistence and a linear
-inverse model?
+## Learn with short examples
 
-| | |
-|---|---|
-| Data | ERA5 (ARCO-ERA5 Zarr, public), daily means → HEALPix NESTED, level 7 (nside 128, 0.46°) and level 5 (nside 32, debug) |
-| Time step | one pentad (5-day mean, 73 per year) |
-| State | SST anomaly (NaN over land) |
-| Forcings | t2m, u10, v10, msl, sensible, latent, net solar and thermal fluxes, sea ice; prescribed from ERA5 for now, to be predicted later |
-| Anomalies | minus a per-pixel annual cycle (73 pentads, 3 harmonics) of the train years |
-| Split | train 1979–2010, validation 2011–2017, test 2018–2025 |
-| References | persistence, damped persistence, LIM on 30 EOFs |
-| Scores | RMSE, anomaly correlation, Niño 3.4 index correlation, per lead up to 73 pentads; CRPS and spread for ensembles |
+| Tutorial | Network | Question |
+|---|---|---|
+| [Count the storms](docs/tutorials/resnet.md) | ResNet | one answer per map |
+| [Map the storms](docs/tutorials/unet.md) | U-Net | one answer per cell, with missing data |
+| [Forecast in a latent space](docs/tutorials/latent_forecast.md) | autoencoder, then LSTM or diffusion | the next maps, and how sure we are |
+| [Train your own embedder](docs/embedding.md) | vision transformer (ViT) | describe places without labels; example on Sentinel-2 |
 
-### Model
-
-```
-state t-1, t  ─┐
-forcing t      ├─ encoder ──► z_t ──► propagator ──► z_t+1 ──► decoder ──► x̂_t+1
-land, position ┘  (level 7 → 3)          ▲   (latent level, learned decay)      │
-                                         │                                     ▼
-forcing t+1 ──────────── forcing encoder ┘                residual diffusion: x_t+1 = x̂_t+1 + r,
-                                                          r ~ p(r | x̂_t+1, x_t, forcing)
-```
-
-* The encoder's first convolution is `HealPixConv(missing="local_mean")`:
-  land cells (NaN) are filled from their valid neighbours inside the stencil.
-* Stage 1 (`--stage forecaster`) trains encoder, propagator and decoder on a
-  K-pentad rollout in latent space, K growing over the epochs.
-* Stage 2 (`--stage diffusion`) freezes them and trains an EDM diffusion
-  model on the one-step residual; rolled out with re-encoding, it gives an
-  ensemble whose spread grows with lead time.
-
-## Train your own embedder
-
-[`docs/embedding.md`](docs/embedding.md) explains how to train an embedder on your own HEALPix data,
-without labels, and to write the embeddings as a HEALPix map (`healpix_ai.embedding`; example on
-Sentinel-2).
-
-## Usage
+The first three run with one command and no download, and compare the network with simple methods:
 
 ```bash
-pip install -e ".[era5,test]"          # with healpix-analyse >= main 6d592e0
-
-# 1. ERA5 daily means on HEALPix (one year per job; ~3.5 s per day from a WSL laptop,
-#    i.e. ~20 min per year; ~3 GB per year at levels 7+5)
-python -m healpix_ai.era5.fetch --out data/era5hp --year 1990 --levels 7 5
-
-# 2. pentads, climatology, anomalies
-python -m healpix_ai.data.prepare --raw data/era5hp --level 5 --years 1979 2025 --train 1979 2010
-
-# 3. train, then score against the references
-python -m healpix_ai.train configs/debug_L5.yaml --stage forecaster
-python -m healpix_ai.train configs/debug_L5.yaml --stage diffusion
-python -m healpix_ai.evaluate configs/debug_L5.yaml --members 8
+python -m healpix_ai.tutorials.resnet
 ```
 
-`scripts/hpc_era5.sbatch` and `scripts/hpc_train.sbatch` run the same steps
-on the Ifremer `hpc` cluster (Slurm). `pytest` runs the whole chain on
-synthetic data at level 3 in about 30 s on a CPU.
+New to HEALPix? Start with [the essentials](docs/start/basics.md). Not sure which network you need? See
+[which network for which problem](docs/tutorials/index.md).
 
+## Install
 
-## hpx-unet: standalone GPU trainer (Rust/CUDA)
+```bash
+git clone https://github.com/GRID4EARTH/healpix-ai.git
+cd healpix-ai
+pip install -e ".[tutorials]"      # or ".[era5,test]" for the SST experiment and the tests
+```
 
-[`rust/hpx-unet`](rust/hpx-unet/README.md) trains the U-Nets of the
-parameter-efficiency study (HEALPix gauge convolution, GCN, GAT, flat and the
-EGU26 oriented GNN) on one GPU without Python, 1.3x to 16x faster than the
-PyTorch loop, with a float64 equivalence check against the PyTorch layers of
-healpix-analyse.
-## Machines
+It needs Python and PyTorch; a GPU is used when there is one.
 
-* **garoupe** (3× T4, driver 470, CUDA ≤ 11.4): debug at level 5, PyTorch
-  built for CUDA 11.8, `amp: false` (no bf16); the Triton kernels of
-  healpix-analyse need CUDA 12, so the PyTorch fallback runs.
-* **hpc** (A100 80 GB / H200, 2 GPUs per user): level 7 runs.
+## A network in five lines
+
+```python
+import torch
+from healpix_ai.tutorials.unet import UNet
+
+net = UNet(level=4, c_in=1, c_out=1, device="cpu")
+maps = torch.randn(8, 1, 12 * 4**4)       # [batch, channels, cells], NaN where data are missing
+out = net(maps)                           # one value per cell, same shape
+```
+
+## Real cases
+
+* [Sea-surface temperature, months ahead](docs/sst_forecast.md): ERA5, against persistence and a
+  linear inverse model.
+* [`rust/hpx-unet`](rust/hpx-unet/README.md): trains the U-Nets of the parameter-efficiency study
+  (HEALPix gauge convolution, GCN, GAT, flat and the EGU26 oriented GNN) on one GPU without Python,
+  1.3× to 16× faster than the PyTorch loop, with a float64 equivalence check against the PyTorch
+  layers of healpix-analyse.
+* [`papers/gauge_equiv`](papers/gauge_equiv/README.md): the code of that study.
+
+## Documentation
+
+The pages of `docs/` can be read on GitHub. To build them as a site, with the API reference:
+
+```bash
+pip install -e ".[docs]"
+python -m sphinx -W -b html docs docs/_build/html      # then open docs/_build/html/index.html
+```
+
+## Tests
+
+`pytest` runs the SST chain on synthetic data at level 3, the embedder and the tutorials, on a CPU.
 
 ## License
 

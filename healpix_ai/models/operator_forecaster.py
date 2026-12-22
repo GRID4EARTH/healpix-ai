@@ -81,6 +81,8 @@ class Decoder(nn.Module):
 
 
 class OperatorForecaster(LatentForecaster):
+    """The latent forecaster with a chosen spatial operator (gauge, gcn, gat or flat)."""
+
     def __init__(self, level: int, n_state: int, n_forcing: int, n_hist: int = 2,
                  widths=(32, 64, 96), n_prop_blocks: int = 4, n_season: int = 4, n_static: int = 1,
                  pe_frequencies: int = 2, operator: str = "gauge", small_scale_skip: bool = True,

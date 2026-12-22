@@ -53,6 +53,7 @@ def to_int8(x) -> np.ndarray:
 
 
 def write_zarr(path, e: dict, cfg, int8: bool = False):
+    """Write the embeddings of one shard ``e`` (from :func:`embed_shards`) as a Zarr store."""
     import zarr
     g = zarr.open_group(str(path), mode="w")
     g.attrs.update({"date": e["date"], "embedding": "int8, direction only" if int8 else "float16"})

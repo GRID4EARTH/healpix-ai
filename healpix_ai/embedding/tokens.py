@@ -65,13 +65,14 @@ def extract_tokens(values, cell_ids, level: int, token_ids, token_level: int, *,
     values : ``[C, K]`` array, NaN where there is no data.
     cell_ids : ``[K]`` strictly increasing NESTED ids at ``level``.
     mode : "gauge" (north-up, bilinear reading) or "nested" (the cells as they are).
-
     overlap : width of the patch in cells of the token level.  North-up squares do not tile the
         diamond-shaped cells: with 1, 4 to 12 % of the ground is read by no token; 1.5 reads it all.
 
-    Returns ``[T, C, N, N]`` float32, row 0 to the north and column 0 to the west in
-    gauge mode.  Bilinear weights are renormalised over the valid cells; a pixel with
-    less than ``min_weight`` of valid weight is NaN.
+    Returns
+    -------
+    ``[T, C, N, N]`` float32
+        Row 0 to the north and column 0 to the west in gauge mode.  Bilinear weights are
+        renormalised over the valid cells; a pixel with less than ``min_weight`` of valid weight is NaN.
     """
     import torch
     from healpix_analyse import HealPixPatches

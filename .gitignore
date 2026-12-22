@@ -8,3 +8,5 @@ dist/
 *.npy
 *.pt
 *.log
+/docs/_build/
+/docs/autoapi/

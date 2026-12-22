@@ -1,0 +1,120 @@
+# healpix-ai
+
+Deep learning for data on the sphere: weather, ocean, climate, satellite images.
+
+`healpix-ai` answers the question *how do I train a network on HEALPix data*: which network to take,
+how to build it, how to train it, and how to know what it is worth. The layers (convolution,
+resampling, normalisation, attention) come from its companion
+[healpix-analyse](https://grid4earth.eu/healpix-analyse/).
+
+```bash
+git clone https://github.com/GRID4EARTH/healpix-ai.git
+cd healpix-ai
+pip install -e ".[tutorials]"
+```
+
+New to HEALPix? Read [the essentials](start/basics.md) first: the grid, the tensors, the layers,
+missing data.
+
+## Find the network for your problem
+
+::::{grid} 1 2 2 2
+:gutter: 3
+
+:::{grid-item-card} One answer per map
+:link: tutorials/resnet
+:link-type: doc
+
+A class, a count, an index. **ResNet**: count the storms of a planet.
+:::
+
+:::{grid-item-card} One answer per cell
+:link: tutorials/unet
+:link-type: doc
+
+A mask, a filled gap, a corrected field. **U-Net**: map the storms, with a gap in the data.
+:::
+
+:::{grid-item-card} The next maps of a sequence
+:link: tutorials/latent_forecast
+:link-type: doc
+
+One best forecast with an **LSTM**, or many plausible ones with a **diffusion** model, in a latent
+space.
+:::
+
+:::{grid-item-card} A description of each place
+:link: embedding
+:link-type: doc
+
+Without labels, to search or classify later. **Vision transformer** (ViT), self-trained: build your
+own embedder.
+:::
+::::
+
+Start with the ResNet: it is the shortest.
+
+## Real cases
+
+::::{grid} 1 2 2 2
+:gutter: 3
+
+:::{grid-item-card} Sea-surface temperature, months ahead
+:link: sst_forecast
+:link-type: doc
+
+The latent forecast on ERA5, against persistence and a linear inverse model: what works, and what
+does not yet.
+:::
+
+:::{grid-item-card} hpx-unet, the fast trainer
+:link: hpx_unet
+:link-type: doc
+
+U-Nets trained on one GPU by a Rust and CUDA program, without Python, for when training time matters.
+:::
+::::
+
+The Sentinel-2 embedder is the worked example of [Train your own embedder](embedding.md). The code is
+ready; no training result is published yet. The code of a study of the gauge convolution against other
+operators is in [`papers/gauge_equiv`](../papers/gauge_equiv/README.md).
+
+For the signature of any function, see the [API reference](api/index.md).
+
+```{toctree}
+---
+maxdepth: 1
+caption: Getting started
+hidden: true
+---
+Installation <start/installation>
+Essentials <start/basics>
+```
+
+```{toctree}
+---
+maxdepth: 2
+caption: Tutorials
+hidden: true
+---
+tutorials/index
+```
+
+```{toctree}
+---
+maxdepth: 1
+caption: Real cases
+hidden: true
+---
+Sea-surface temperature <sst_forecast>
+hpx-unet <hpx_unet>
+```
+
+```{toctree}
+---
+maxdepth: 2
+caption: Reference
+hidden: true
+---
+API <api/index>
+```

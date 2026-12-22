@@ -1,0 +1,25 @@
+{
+ "parameters": 170081,
+ "steps": 800,
+ "test_maps": 2000,
+ "storm_cells": 0.014757812023162842,
+ "gap_cells": 0.20720897614955902,
+ "unet_iou": {
+  "seen": 0.5461949706077576,
+  "gap_edge": 0.24757222831249237,
+  "gap_heart": 0.018236380070447922
+ },
+ "threshold_iou": {
+  "seen": 0.2796376943588257,
+  "gap_edge": 0.13281753659248352,
+  "gap_heart": 0.0
+ },
+ "threshold": {
+  "smoothing": [
+   1,
+   16
+  ],
+  "value": -1.0
+ },
+ "minutes": 3.8
+}

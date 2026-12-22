@@ -20,6 +20,8 @@ def patch_width(level: int, token_level: int, overlap: float = 1.0) -> int:
 
 @dataclass
 class EmbedConfig:
+    """Every setting of the embedder, read from a YAML file by ``EmbedConfig.load``."""
+
     # --- data -----------------------------------------------------------------
     data_root: str = "data/tokens"         # shards written by healpix_ai.embedding.data.write_shard
     # one entry per native resolution: name, HEALPix level of the map, channel names

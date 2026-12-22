@@ -1,0 +1,85 @@
+# API reference
+
+Read from the source code. The layers themselves (`HealPixConv`, `HealPixGroupNorm`, ...) are
+documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
+
+## Building blocks
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.models.blocks.ConvNormAct
+   healpix_ai.models.blocks.ResBlock
+   healpix_ai.models.blocks.AttnBlock
+   healpix_ai.models.blocks.Down
+   healpix_ai.models.blocks.Up
+   healpix_ai.models.blocks.FiLM
+   healpix_ai.models.blocks.PositionalEncoding
+   healpix_ai.models.blocks.noise_embedding
+```
+
+## Networks
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.tutorials.resnet.ResNet
+   healpix_ai.tutorials.unet.UNet
+   healpix_ai.tutorials.latent.AutoEncoder
+   healpix_ai.tutorials.latent.LatentLSTM
+   healpix_ai.tutorials.latent.LatentDiffusion
+   healpix_ai.models.forecaster.LatentForecaster
+   healpix_ai.models.operator_forecaster.OperatorForecaster
+   healpix_ai.models.diffusion.ResidualDiffusion
+```
+
+## Embedder
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.embedding.config.EmbedConfig
+   healpix_ai.embedding.data.write_shard
+   healpix_ai.embedding.data.TokenDataset
+   healpix_ai.embedding.tokens.extract_tokens
+   healpix_ai.embedding.model.HealpixEmbedder
+   healpix_ai.embedding.export.embed_shards
+   healpix_ai.embedding.export.write_zarr
+```
+
+## Toy planet
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.tutorials.toy.StormMaps
+   healpix_ai.tutorials.toy.ToyWeather
+   healpix_ai.tutorials.toy.RandomField
+   healpix_ai.tutorials.toy.Neighbours
+```
+
+## Grid, references and scores
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.grid.cell_ids
+   healpix_ai.grid.lonlat
+   healpix_ai.grid.lonlat_to_cell
+   healpix_ai.baselines.persistence
+   healpix_ai.baselines.damped_persistence
+   healpix_ai.baselines.LIM
+   healpix_ai.metrics.rmse
+   healpix_ai.metrics.acc
+   healpix_ai.metrics.index_correlation
+   healpix_ai.tutorials.latent.crps
+```
+
+## Every module
+
+```{toctree}
+---
+maxdepth: 3
+---
+/autoapi/healpix_ai/index
+```

@@ -44,6 +44,8 @@ class FiLM(nn.Module):
 
 
 class ConvNormAct(nn.Module):
+    """3x3 convolution, group normalisation, activation; optionally modulated by a vector (FiLM)."""
+
     def __init__(self, level, c_in, c_out, cond_dim=0, missing="centre", device=None):
         super().__init__()
         self.conv = HealPixConv(level, c_in, c_out, kernel_sz=3, missing=missing, device=device)
@@ -59,6 +61,8 @@ class ConvNormAct(nn.Module):
 
 
 class ResBlock(nn.Module):
+    """Residual block: the input plus two ``ConvNormAct``."""
+
     def __init__(self, level, c, cond_dim=0, dropout=0.0, device=None):
         super().__init__()
         self.a = ConvNormAct(level, c, c, cond_dim, device=device)

@@ -1,10 +1,10 @@
-"""ERA5 on HEALPix for the tutorials: small, public, downloaded once.
+"""ERA5 on HEALPix for the tutorials: public, read without an account, downloaded once.
 
 The source is the low-resolution copy of ERA5 published by WeatherBench 2 (6-hourly, from 1959),
-read over HTTPS without an account.  Each variable is averaged in time, put on HEALPix cells and
-kept in ``data/tutorials`` (or ``$HEALPIX_AI_DATA``), so the download happens once.
+read over HTTPS.  Each field is put on HEALPix cells and kept in ``data/tutorials`` (or
+``$HEALPIX_AI_DATA``), so the download happens once.
 
-    python -m healpix_ai.tutorials.era5          # everything the tutorials need
+    python -m healpix_ai.tutorials.era5          # everything the U-Net and forecast tutorials need
 """
 
 from __future__ import annotations
@@ -22,18 +22,27 @@ from .. import grid
 
 STORE = "https://storage.googleapis.com/weatherbench2/datasets/era5/"
 COARSE = STORE + "1959-2023_01_10-6h-64x32_equiangular_conservative.zarr"               # 5.6 degrees
-FINE = STORE + "1959-2022-6h-240x121_equiangular_with_poles_conservative.zarr"     # 1.5 degree
+FINE = STORE + "1959-2022-6h-240x121_equiangular_with_poles_conservative.zarr"          # 1.5 degree
+FIRST = np.datetime64("1959-01-01T00", "h")                                             # the first map of the stores
 YEARS = (1979, 2022)
 TRAIN, VALID, TEST = (1979, 2009), (2010, 2014), (2015, 2022)
 
-# name: ARCO name, store, HEALPix level, days between two maps, days averaged, scale, offset
+# name: variable of the store, pressure level, scale, offset.  One map every 12 hours, HEALPix level 4.
 FIELDS = {
-    "msl": ("mean_sea_level_pressure", COARSE, 4, 1, 1, 0.01, -1000.0),            # hPa above 1000
-    "t2m": ("2m_temperature", COARSE, 4, 1, 1, 1.0, -273.15),                      # deg C
-    "u10": ("10m_u_component_of_wind", COARSE, 4, 1, 1, 1.0, 0.0),                 # m/s, eastward
-    "sst_coarse": ("sea_surface_temperature", COARSE, 4, 1, 1, 1.0, -273.15),      # deg C, NaN on land
-    "sst": ("sea_surface_temperature", FINE, 5, 10, 2, 1.0, -273.15),
+    "msl": ("mean_sea_level_pressure", None, 0.01, -1000.0),                             # hPa above 1000
+    "t2m": ("2m_temperature", None, 1.0, -273.15),                                       # deg C
+    "u10": ("10m_u_component_of_wind", None, 1.0, 0.0),                                  # m/s, eastward
+    "v10": ("10m_v_component_of_wind", None, 1.0, 0.0),                                  # m/s, northward
+    "tcwv": ("total_column_water_vapour", None, 1.0, 0.0),                               # kg/m2
+    # height of a pressure level, in decametres, minus a round value that keeps the numbers small
+    "z200": ("geopotential", 200, 1 / 98.0665, -1200.0),
+    "z300": ("geopotential", 300, 1 / 98.0665, -930.0),
+    "z500": ("geopotential", 500, 1 / 98.0665, -565.0),
+    "z700": ("geopotential", 700, 1 / 98.0665, -303.0),
+    "z850": ("geopotential", 850, 1 / 98.0665, -145.0),
 }
+LEVELS = (50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000)               # of the store
+SST_DAYS = 4                                                                             # days between two maps of "sst"
 
 
 def _get(session, url: str) -> bytes | None:
@@ -50,6 +59,25 @@ def _get(session, url: str) -> bytes | None:
             time.sleep(2 ** attempt)
 
 
+def _open(store: str, workers: int = 16):
+    import requests
+    from numcodecs import get_codec
+    session = requests.Session()
+    session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=workers))
+    meta = json.loads(_get(session, f"{store}/.zmetadata"))["metadata"]
+
+    def read(var, key):
+        a = meta[f"{var}/.zarray"]
+        raw = _get(session, f"{store}/{var}/{key}")
+        if raw is None:
+            return np.full(a["chunks"], np.nan, a["dtype"])
+        if a["compressor"]:
+            raw = get_codec(a["compressor"]).decode(raw)
+        return np.frombuffer(raw, a["dtype"]).reshape(a["chunks"], order=a["order"])
+    return session, read, meta
+
+
+# ---- from longitude-latitude to HEALPix --------------------------------------------
 def bilinear(lon, lat, level: int):
     """Reading of a regular grid at the cell centres: ``(i, j, w)``, each ``[4, N]``."""
     clon, clat = grid.lonlat(level)
@@ -71,127 +99,148 @@ def regrid(x, ijw):
         return np.where(s >= 0.5, np.where(ok, v * w, 0).sum(-2) / s, np.nan)
 
 
+# ---- the files ---------------------------------------------------------------------
 def cache_dir() -> Path:
     return Path(os.environ.get("HEALPIX_AI_DATA", "data/tutorials"))
 
 
-def fake(name: str):
-    """Random maps in the place of ERA5, to test the code without a download."""
-    level = FIELDS[name][2]
-    days = np.concatenate([np.arange(f"{y}-01-01", f"{y}-03-01", dtype="datetime64[D]") for y in (1979, 1980, 2010, 2015)])
-    days = days[:: FIELDS[name][3]]
-    rng = np.random.default_rng(len(name))
-    lon, lat = (np.radians(a) for a in grid.lonlat(level))
-    waves = np.stack([np.cos(k * lon + p) * np.cos(lat) for k in (1, 2, 3) for p in (0, 1.5)])
-    x = 10 + 0.3 * np.cumsum(rng.normal(size=(len(days), 6)), 0) @ waves + 0.2 * rng.normal(size=(len(days), len(lon)))
-    if "sst" in name:
-        x[:, land(level, quick=True) > 0.5] = np.nan
-    return days, x.astype(np.float32)
+def _steps(hours: int):
+    """Positions in a store of the maps of ``YEARS``, one every ``hours``, and their times."""
+    first, last = (np.datetime64(f"{y}-01-01T00", "h") for y in (YEARS[0], YEARS[1] + 1))
+    times = np.arange(first, last, np.timedelta64(hours, "h"))
+    return (times - FIRST).astype(int) // 6, times
+
+
+def download(names, workers: int = 16):
+    """The maps of ``names``, which share one variable of the store: ``(times, [len(names), T, N])``."""
+    var = FIELDS[names[0]][0]
+    _, read, meta = _open(COARSE, workers)
+    ijw = bilinear(read("longitude", "0"), read("latitude", "0"), 4)
+    per = meta[f"{var}/.zarray"]["chunks"][0]
+    index, times = _steps(12)
+    out = np.empty((len(names), len(index), 3072), np.float16)
+
+    def one(c):
+        here = index // per == c
+        x = read(var, f"{c}.0.0.0" if FIELDS[names[0]][1] else f"{c}.0.0")[index[here] % per]
+        for k, n in enumerate(names):
+            _, level, scale, offset = FIELDS[n]
+            out[k, here] = regrid(x if level is None else x[:, LEVELS.index(level)], ijw) * scale + offset
+    chunks, t0 = np.unique(index // per), time.time()
+    with ThreadPoolExecutor(workers) as pool:
+        for k, _ in enumerate(pool.map(one, chunks)):
+            if (k + 1) % (len(chunks) // 4) == 0:
+                print(f"downloading {', '.join(names)}: {k + 1}/{len(chunks)}  {time.time() - t0:.0f} s", flush=True)
+    return times, out
+
+
+def download_sst(workers: int = 16):
+    """The sea-surface temperature at level 5, means of two days, one map every ``SST_DAYS`` days."""
+    var = "sea_surface_temperature"
+    _, read, meta = _open(FINE, workers)
+    ijw = bilinear(read("longitude", "0"), read("latitude", "0"), 5)
+    assert meta[f"{var}/.zarray"]["chunks"][0] == 8                                      # two days in a chunk
+    index, times = _steps(24)
+    pick = index % (4 * SST_DAYS) == 0
+    with ThreadPoolExecutor(workers) as pool:
+        x = np.stack(list(pool.map(lambda c: regrid(read(var, f"{c}.0.0").mean(0), ijw) - 273.15, index[pick] // 8)))
+    there = np.isfinite(x).any(1)                                                        # the store has no SST in 2022
+    return times[pick][there], x[there].astype(np.float16)
+
+
+def load(name: str, quick: bool = False):
+    """``(times, x)``: the times ``[T]`` (datetime64, hours) and the maps ``[T, N]`` (float32) of a field."""
+    if quick:
+        return fake(name)
+    path = cache_dir() / f"{name}_12h.npy" if name != "sst" else cache_dir() / f"sst_{SST_DAYS}d.npz"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if name == "sst":
+            times, x = download_sst()
+            np.savez(path.with_suffix(".tmp.npz"), hours=times.astype(np.int64), x=x)
+            path.with_suffix(".tmp.npz").replace(path)
+        else:
+            names = [n for n, f in FIELDS.items() if f[0] == FIELDS[name][0]]            # all the levels at once
+            for n, x in zip(names, download(names)[1]):
+                part = cache_dir() / f"{n}_12h.tmp.npy"
+                np.save(part, x)
+                part.replace(cache_dir() / f"{n}_12h.npy")
+    if name == "sst":
+        z = np.load(path)
+        return z["hours"].astype("datetime64[h]"), z["x"].astype(np.float32)
+    return _steps(12)[1], np.load(path).astype(np.float32)
+
+
+def constant(name: str, level: int, quick: bool = False) -> np.ndarray:
+    """``"land"`` (fraction) or ``"height"`` (of the ground, km) in the cells ``[N]``."""
+    lon, lat = grid.lonlat(level)
+    if quick:
+        return ((np.abs((lon % 360) - 60) < 40) * (0.5 if name == "height" else 1.0)).astype(np.float32)
+    path = cache_dir() / f"{name}_L{level}.npy"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _, read, _ = _open(FINE)
+        x = read({"land": "land_sea_mask", "height": "geopotential_at_surface"}[name], "0.0")
+        x = regrid(x, bilinear(read("longitude", "0"), read("latitude", "0"), level))
+        np.save(path, (x / 9806.65 if name == "height" else x).astype(np.float32))
+    return np.load(path)
 
 
 def land(level: int, quick: bool = False) -> np.ndarray:
     """Land fraction of the cells ``[N]``, for the coastlines and the masks."""
-    lon, lat = grid.lonlat(level)
-    if quick:
-        return (np.abs((lon % 360) - 60) < 40).astype(np.float32)
-    path = cache_dir() / f"land_L{level}.npy"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        session, read, _ = _open(FINE)
-        x = read("land_sea_mask", "0.0")
-        np.save(path, regrid(x, bilinear(read("longitude", "0"), read("latitude", "0"), level)).astype(np.float32))
-    return np.load(path)
+    return constant("land", level, quick)
 
 
-def load(name: str, workers: int = 16, quick: bool = False):
-    """``(days, x)``: the dates ``[T]`` (datetime64) and the maps ``[T, N]`` (float32) of a field."""
-    if quick:
-        return fake(name)
-    path = cache_dir() / f"{name}.npz"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        days, x = download(name, workers)
-        tmp = path.with_suffix(".tmp.npz")
-        np.savez(tmp, days=days.astype("datetime64[D]").astype(np.int32), x=x.astype(np.float16))
-        tmp.replace(path)
-    z = np.load(path)
-    days, x = z["days"].astype("datetime64[D]"), z["x"].astype(np.float32)
-    there = np.isfinite(x).any(1)                                              # the store has no "sst" in 2022
-    return days[there], x[there]
-
-
-def _open(store: str, workers: int = 16):
-    import requests
-    from numcodecs import get_codec
-    session = requests.Session()
-    session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=workers))
-    meta = json.loads(_get(session, f"{store}/.zmetadata"))["metadata"]
-
-    def read(var, key):
-        a = meta[f"{var}/.zarray"]
-        raw = _get(session, f"{store}/{var}/{key}")
-        if raw is None:
-            return np.full(a["chunks"], np.nan, a["dtype"])
-        if a["compressor"]:
-            raw = get_codec(a["compressor"]).decode(raw)
-        return np.frombuffer(raw, a["dtype"]).reshape(a["chunks"], order=a["order"])
-    return session, read, meta
-
-
-def download(name: str, workers: int = 16):
-    arco, store, level, every, window, scale, offset = FIELDS[name]
-    _, read, meta = _open(store, workers)
-    ijw = bilinear(read("longitude", "0"), read("latitude", "0"), level)
-    per_chunk = meta[f"{arco}/.zarray"]["chunks"][0] // 4                            # days in a chunk
-    day0 = np.datetime64("1959-01-01")                                             # the first map of the store
-    first, last = np.datetime64(f"{YEARS[0]}-01-01"), np.datetime64(f"{YEARS[1]}-12-31")
-    want = np.arange(int((first - day0).astype(int)), int((last - day0).astype(int)) + 1)
-    if every > 1:                                                                  # one whole chunk per map
-        want = want[(want % every == 0) & (want + window - 1 <= want[-1])]
-        assert window == per_chunk and every % per_chunk == 0
-    chunks = np.unique(want // per_chunk)
-
-    def one(c):
-        x = read(arco, f"{c}.0.0").reshape(per_chunk // window, 4 * window, *meta[f"{arco}/.zarray"]["shape"][1:])
-        return c * per_chunk + window * np.arange(len(x)), regrid(x.mean(1), ijw) * scale + offset
-
-    t0, days, out = time.time(), [], []
-    with ThreadPoolExecutor(workers) as pool:
-        for k, (d, x) in enumerate(pool.map(one, chunks)):
-            keep = np.isin(d, want)
-            days.append(d[keep])
-            out.append(x[keep].astype(np.float32))
-            if k % max(len(chunks) // 4, 1) == 0:
-                print(f"downloading {name}: {k}/{len(chunks)}  {time.time() - t0:.0f} s", flush=True)
-    return day0 + np.concatenate(days), np.concatenate(out)
+def fake(name: str):
+    """Random maps in the place of ERA5, to test the code without a download."""
+    level, step = (5, 24 * SST_DAYS) if name == "sst" else (4, 12)
+    times = np.concatenate([np.arange(np.datetime64(f"{y}-01-01T00", "h"), np.datetime64(f"{y}-0{m}-01T00", "h"), step)
+                            for y, m in ((1979, 3), (1980, 3), (2010, 2), (2015, 2))])
+    rng = np.random.default_rng(len(name))
+    lon, lat = (np.radians(a) for a in grid.lonlat(level))
+    waves = np.stack([np.cos(k * lon + p) * np.cos(lat) for k in (1, 2, 3) for p in (0, 1.5)])
+    x = 10 + 0.3 * np.cumsum(rng.normal(size=(len(times), 6)), 0) @ waves + 0.2 * rng.normal(size=(len(times), len(lon)))
+    if name == "sst":
+        x[:, land(level, quick=True) > 0.5] = np.nan
+    return times, x.astype(np.float32)
 
 
 # ---- anomalies ---------------------------------------------------------------------
-def year_of(days):
-    return days.astype("datetime64[Y]").astype(int) + 1970
+def year_of(times):
+    return times.astype("datetime64[Y]").astype(int) + 1970
 
 
-def period(days, years) -> np.ndarray:
+def period(times, years) -> np.ndarray:
     """Which maps belong to the years ``(first, last)``."""
-    y = year_of(days)
+    y = year_of(times)
     return (y >= years[0]) & (y <= years[1])
 
 
-def seasons(days, harmonics: int = 3) -> np.ndarray:
+def seasons(times, harmonics: int = 3) -> np.ndarray:
     """``[T, 1 + 2 harmonics]``: a constant and the sines and cosines of the day of the year."""
-    p = 2 * math.pi * (days - days.astype("datetime64[Y]")).astype(int) / 365.25
+    p = 2 * math.pi * (times.astype("datetime64[D]") - times.astype("datetime64[Y]")).astype(int) / 365.25
     return np.stack([np.ones_like(p)] + [f(k * p) for k in range(1, harmonics + 1) for f in (np.cos, np.sin)], 1)
 
 
-def anomalies(days, x, train=TRAIN):
-    """Maps minus the usual annual cycle of each cell, which is fitted on the training years only."""
-    tr, s = period(days, train), seasons(days)
-    cycle = np.linalg.pinv(s[tr]) @ x[tr]                                      # NaN cells stay NaN
-    return (x - s @ cycle).astype(np.float32), cycle.astype(np.float32)
+def usual_terms(times) -> np.ndarray:
+    """The terms of the usual value of a cell: an annual cycle for each hour of the day (0 and 12 UTC)."""
+    hour = (times.astype("datetime64[h]") - times.astype("datetime64[D]")).astype(int)
+    s = seasons(times)
+    return np.concatenate([s * (hour < 12)[:, None], s * (hour >= 12)[:, None]], 1)
+
+
+def anomalies(times, x, train=TRAIN):
+    """Maps minus the usual value of the season and hour in each cell, fitted on the training years only."""
+    tr, s = period(times, train), usual_terms(times)
+    usual = (np.linalg.pinv(s[tr]) @ x[tr]).astype(np.float32)                           # NaN cells stay NaN
+    out = np.empty(x.shape, np.float32)
+    for i in range(0, len(x), 4096):
+        out[i:i + 4096] = x[i:i + 4096] - s[i:i + 4096].astype(np.float32) @ usual
+    return out, usual
 
 
 if __name__ == "__main__":
-    for f in FIELDS:
+    for f in (*FIELDS, "sst"):
         d, v = load(f)
         print(f, v.shape, d[0], d[-1], "mean", round(float(np.nanmean(v)), 2), "std", round(float(np.nanstd(v)), 2),
               "missing", round(float(np.isnan(v).mean()), 3))

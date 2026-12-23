@@ -1,11 +1,13 @@
 """U-Net: one answer per cell.  What is the sea-surface temperature under the clouds?
 
-    python -m healpix_ai.tutorials.unet --out docs/figures
+    python -m healpix_ai.tutorials.unet --out docs/figures               # some clouds are missed: those cells are too cold
+    python -m healpix_ai.tutorials.unet --out docs/figures --perfect     # every cloud is detected
 """
 
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -14,10 +16,11 @@ from torch import nn
 
 from ..models.blocks import ConvNormAct, Down, ResBlock, Up
 from . import era5
-from .common import cli, device, draw_map, fit, location, n_params, patterns
+from .common import cli, device, draw_map, fit, location, n_params, trained
+from .fast import speed_up
 from .toy import Neighbours, RandomField, unit_vectors
 
-LEVEL = 5
+LEVEL, MAPS = 5, 3                    # MAPS: the map to fill and the two before, 4 and 8 days earlier
 
 
 class UNet(nn.Module):
@@ -28,7 +31,7 @@ class UNet(nn.Module):
         n = len(widths)
         self.register_buffer("where", location(level, device))
         # the first layer fills the missing cells of its stencil by the mean of the valid ones
-        self.stem = ConvNormAct(level, c_in + 1 + 3, widths[0], missing="local_mean", device=device)
+        self.stem = ConvNormAct(level, 2 * c_in + 3, widths[0], missing="local_mean", device=device)
         self.enc = nn.ModuleList([ResBlock(level - i, widths[i], device=device) for i in range(n)])
         self.down = nn.ModuleList([Down(level - i, widths[i], widths[i + 1], device=device) for i in range(n - 1)])
         self.up = nn.ModuleList([Up(level - i, widths[i + 1], widths[i], device=device) for i in range(n - 1)])
@@ -37,8 +40,7 @@ class UNet(nn.Module):
         self.head = HealPixConv(level, widths[0], c_out, kernel_sz=3, device=device)
 
     def forward(self, x):                                          # [B, C, N], NaN = missing
-        seen = torch.isfinite(x).all(1, keepdim=True).to(x.dtype)
-        x = torch.cat([x, seen, self.where.expand(len(x), -1, -1)], 1)
+        x = torch.cat([x, torch.isfinite(x).to(x.dtype), self.where.expand(len(x), -1, -1)], 1)
         h = torch.nan_to_num(self.stem(x))
         skips = []
         for i, block in enumerate(self.enc):
@@ -68,94 +70,160 @@ class Clouds:
 
 
 class OptimalInterpolation:
-    """The classic reference: the most likely map given the seen cells and the past variability.
+    """The classic method: the best linear combination of the seen values around a cell.
 
-    The past is summed up by ``k`` patterns (EOFs) and their variance; ``noise`` is the variance left
-    out by the patterns, in units of its value on the training years.
+    Each cell is estimated from its ``near`` closest ocean cells in the ``MAPS`` maps.  The covariances
+    of all these values are measured on the training years, cell by cell.  ``noise`` is a variance added
+    to the seen values, when the maps have a variance of 1: it makes the method careful.
     """
 
-    def __init__(self, maps, k: int):
-        e, var = patterns(maps)
-        self.e, self.var, self.rest = e[:k], var[:k], var[k:].sum() / maps.shape[1]
+    def __init__(self, a, windows, ocean, near: int, noise: float = 0.01):
+        """``a [T, N]`` the maps, ``windows [n, MAPS]`` the steps of the training windows."""
+        self.cells, self.noise = torch.nonzero(ocean)[:, 0], noise
+        v = unit_vectors(round(math.log(a.shape[1] / 12, 4))).to(a)[self.cells]
+        self.around = torch.cat([self.cells[(b @ v.T).topk(near).indices] for b in v.split(1024)])      # itself first
+        self.cov = []
+        for near_cells in self.around.split(256):
+            x = torch.stack([a[w][:, near_cells] for w in windows.T], 3)                                # [n, cells, near, MAPS]
+            x = x.permute(1, 0, 3, 2).flatten(2)                                                        # [cells, n, MAPS * near]
+            self.cov.append(x.transpose(1, 2) @ x / x.shape[1])
+        self.cov = torch.cat(self.cov)
 
-    def __call__(self, x, noise: float):                           # [n, ocean cells], NaN = missing
-        seen, r = torch.isfinite(x).to(x.dtype), self.rest * noise
-        b = (torch.nan_to_num(x) @ self.e.T) / r
-        a = torch.einsum("kn,bn,ln->bkl", self.e, seen, self.e) / r + torch.diag(1 / self.var)
-        return torch.linalg.solve(a, b) @ self.e
+    def __call__(self, x):                                         # [B, MAPS, N], NaN = missing -> [B, N]
+        out = torch.nan_to_num(x[:, 0])
+        for m, y in zip(x, out):
+            find = torch.nonzero(~torch.isfinite(m[0, self.cells]))[:, 0]
+            for i in find.split(2048):
+                o = m[:, self.around[i]].transpose(0, 1).flatten(1)                                     # [cells, MAPS * near]
+                s, c = torch.isfinite(o).to(x.dtype), self.cov[i]
+                k = c * s[:, :, None] * s[:, None, :] + torch.diag_embed(self.noise * s + (1 - s))
+                w = torch.cholesky_solve((c[:, 0] * s)[:, :, None], torch.linalg.cholesky(k))[:, :, 0]
+                y[self.cells[i]] = (w * torch.nan_to_num(o)).sum(1)
+        return out
 
 
-def spread_out(x, nb: Neighbours, times: int):
-    """The simple reference: each hole is filled step by step by the mean of its neighbours."""
-    filled = x
+def miss_clouds(x, hidden, nb: Neighbours, share: float, cold: float, generator=None):
+    """One seen cell out of ``1 / share``, among those that touch a cloud, holds a cloud that nobody saw.
+
+    It reads too cold, by ``cold`` on average.  ``x`` and ``hidden`` are ``[..., N]``.
+    """
+    edge = hidden[..., nb.idx].any(-1) & ~hidden
+    r = torch.rand((2, *x.shape), generator=generator, device=x.device)
+    return x + torch.where(edge & (r[0] < share), cold * torch.log(r[1].clamp_min(1e-6)), 0.0)
+
+
+def check(x, nb: Neighbours, limit: float):
+    """The usual quality control: leave out the cells colder than the median of their neighbours by ``limit``."""
+    return x.masked_fill(x < x[..., nb.idx].nanmedian(-1).values - limit, float("nan"))
+
+
+def spread_out(x, nb: Neighbours, times: int, keep: float):
+    """The simple method: a hidden cell takes its last seen value times ``keep``, or the mean of its neighbours."""
+    filled = x[:, 0]
+    for past in range(1, x.shape[1]):
+        filled = torch.where(torch.isfinite(filled), filled, x[:, past] * keep ** past)
+    known = filled
     for _ in range(times):
-        filled = torch.where(torch.isfinite(x), x, nb.smooth(filled))
+        filled = torch.where(torch.isfinite(known), known, nb.smooth(filled))
     return torch.nan_to_num(filled)
 
 
-def main(out, quick=False):
-    dev = device()
-    days, sst = era5.load("sst", quick=quick)
-    a, _ = era5.anomalies(days, sst)
+def main(out, quick=False, weights=None, perfect=False, seeds=1, steps=4000, draws=4, near=61, lr=1e-3, only_valid=False):
+    dev, name = device(), "unet" + "_perfect" * perfect
+    times, sst = era5.load("sst", quick=quick)
+    a, _ = era5.anomalies(times, sst)
     land = torch.as_tensor(np.isnan(sst).any(0), device=dev)
+    ocean = ~land
     a = torch.as_tensor(a, device=dev).masked_fill(land, float("nan"))
-    tr, va, te = (torch.as_tensor(np.nonzero(era5.period(days, p))[0], device=dev)
-                  for p in (era5.TRAIN, era5.VALID, era5.TEST))
-    scale = a[tr][:, ~land].std()
-    a, clouds = a / scale, Clouds(LEVEL, dev)
-    net = UNet(LEVEL, 2, 1, device=dev)
+    parts = [np.nonzero(era5.period(times, p))[0] for p in (era5.TRAIN, era5.VALID, era5.TEST)]
+    tr, va, te = (torch.as_tensor(p[MAPS - 1:], device=dev) for p in parts)       # each map needs those before it
+    scale = a[tr][:, ocean].std()
+    a, clouds, nb = a / scale, Clouds(LEVEL, dev), Neighbours(LEVEL, dev)
+    before = torch.arange(MAPS, device=dev)                                        # 0: the map to fill, 1: the one before...
 
     def hide(i, generator=None):
-        """The maps ``i`` with holes, as the network gets them, and the ocean cells to find."""
-        hidden = clouds(len(i), generator)
-        x = a[i].masked_fill(hidden, float("nan"))
-        return torch.stack([x, land.to(x).expand_as(x)], 1), hidden & ~land
+        """The maps ``i`` and those before, each with its own clouds, and the ocean cells to find."""
+        hidden = clouds(len(i) * MAPS, generator).view(len(i), MAPS, -1)
+        x = a[i[:, None] - before].masked_fill(hidden, float("nan"))
+        if not perfect:
+            x = miss_clouds(x, hidden, nb, 0.2, 1.5 / scale, generator)            # 1.5 degrees too cold on average
+        return x, hidden[:, 0] & ocean
 
     def error(pred, i, where):
         d = (pred - torch.nan_to_num(a[i])) * where
         return d.square().sum() / where.sum()
 
-    def loss():
-        i = tr[torch.randint(len(tr), (4 if quick else 16,), device=dev)]
-        x, hidden = hide(i)
-        return error(net(x)[:, 0], i, ~land.expand_as(hidden))
-
-    @torch.no_grad()
-    def network(x):
-        return torch.cat([net(b)[:, 0] for b in x.split(32)])
     seed = torch.Generator(dev)
     xv, hv = hide(va, seed.manual_seed(1))
-    fit(net, loss, 2 if quick else 2000, lr=1e-3, name="unet", valid=lambda: error(network(xv), va, hv))
 
-    # the references get their settings from the validation years
-    ocean, nb = ~land, Neighbours(LEVEL, dev)
+    # ---- the simple methods; their settings come from the validation years ----
+    limits = [math.inf] if perfect else [float(q / scale) for q in ((1.0,) if quick else (0.3, 0.5, 0.7, 1.0, 1.5, math.inf))]
+    simple, steps_out, keep = min((float(error(spread_out(check(xv, nb, q), nb, s, k), va, hv)), q, s, k) for q in limits
+                                  for s in ([2] if quick else [5, 20, 80]) for k in ([1.0] if quick else [0.7, 0.8, 0.9, 1.0]))[1:]
+    oi = OptimalInterpolation(a, tr[:, None] - before, ocean, 7 if quick else near)
+    few = slice(None, None, 1 if quick else 8)
+    trials = {}
+    for oi.noise in (0.003, 0.01, 0.03) if perfect else (0.01, 0.03, 0.1, 0.3):
+        for limit in limits:
+            trials[oi.noise, limit] = float(error(oi(check(xv[few], nb, limit)), va[few], hv[few]))
+    oi.noise, limit = min(trials, key=trials.get)
 
-    def interpolate(oi, x, noise):
-        full = torch.zeros(len(x), len(land), device=dev)
-        full[:, ocean] = torch.cat([oi(b[:, 0][:, ocean], noise) for b in x.split(32)])
-        return full
-    steps = min((float(error(spread_out(xv[:, 0], nb, t), va, hv)), t) for t in ([2] if quick else [5, 10, 20, 40, 80, 160]))[1]
-    best = None
-    for k in ([10] if quick else [100, 200, 400, 600, 800]):
-        oi = OptimalInterpolation(a[tr][:, ocean], k)
-        for noise in ([1.0] if quick else [1.0, 3.0, 10.0, 30.0, 100.0]):
-            e = float(error(interpolate(oi, xv, noise), va, hv))
-            if best is None or e < best[0]:
-                best = e, oi, k, noise
+    # ---- the network: it corrects the interpolation ----
+    def inputs(x, guess):
+        return torch.cat([x, guess.masked_fill(land, float("nan"))[:, None], land.to(x).expand(len(x), 1, -1)], 1)
+    # the interpolation is slow, so the clouds of the training are drawn once, ``draws`` times for each map
+    n_draws, pool = 1 if quick else draws, []
+    needed = weights is None or not all((Path(weights) / f"{name}_{s}.pt").exists() for s in range(1 if quick else seeds))
+    for d in range(n_draws if needed else 0):
+        for i in tr.split(64):
+            x, hidden = hide(i, seed.manual_seed(1000 + 100000 * d + int(i[0])))
+            pool.append((x.half(), oi(check(x, nb, limit)).half(), i, hidden))
+        print(f"clouds and interpolation of the training maps: {d + 1}/{n_draws}", flush=True)
+    pool = [torch.cat(p) for p in zip(*pool)]
+    gv = oi(check(xv, nb, limit))
+
+    def train(number):
+        torch.manual_seed(number)
+        net = speed_up(UNet(LEVEL, MAPS + 2, 1, device=dev))
+        nn.init.zeros_(net.head.weight)                            # it starts from the interpolation itself
+
+        def loss():
+            k = torch.randint(len(pool[0]), (2 if quick else 16,), device=dev)
+            x, guess, i, find = pool[0][k].float(), pool[1][k].float(), pool[2][k], pool[3][k]
+            with torch.autocast("cuda", dtype=torch.float16, enabled=dev.type == "cuda"):
+                y = net(inputs(x, guess))[:, 0]
+            return error(guess + y.float(), i, find)
+
+        def valid():
+            return error(gv + torch.cat([net(inputs(x, g))[:, 0] for x, g in zip(xv.split(32), gv.split(32))]), va, hv)
+        return net, trained(weights, f"{name}_{number}", net, lambda: fit(net, loss, 2 if quick else steps, lr=lr, name="unet", valid=valid))
+    nets = [train(s) for s in range(1 if quick else seeds)]
+    res = {"parameters": n_params(nets[0][0]), "train_maps": len(tr), "test_maps": len(te),
+           "settings": {"steps": steps_out, "keep": keep, "near": near, "noise": oi.noise, "limits_celsius": [str(round(float(q * scale), 2)) for q in (simple, limit)]},
+           "validation_celsius": {"neighbours": float(error(spread_out(check(xv, nb, simple), nb, steps_out, keep), va, hv) ** 0.5 * scale),
+                                  "optimal interpolation": float(error(gv, va, hv) ** 0.5 * scale),
+                                  "U-Net": [float(v ** 0.5 * scale) for _, v in nets]}}
+    if only_valid:
+        return name + "_valid", res
+
+    # ---- the test years ----
     x, hidden = hide(te, seed.manual_seed(2))
-    fills = {"climatology": torch.zeros_like(x[:, 0]), "neighbours": spread_out(x[:, 0], nb, steps),
-             "optimal interpolation": interpolate(best[1], x, best[3]), "U-Net": network(x)}
+    guess = oi(check(x, nb, limit))
+    with torch.no_grad():
+        each = [guess + torch.cat([net(inputs(b, g))[:, 0] for b, g in zip(x.split(32), guess.split(32))]) for net, _ in nets]
+    fills = {"climatology": torch.zeros_like(guess), "neighbours": spread_out(check(x, nb, simple), nb, steps_out, keep), "optimal interpolation": guess, "U-Net": each[0]}
     near = torch.isfinite(nb.smooth(x[:, 0], 2)) & hidden          # within two cells of a seen one
-    res = {"parameters": n_params(net), "train_maps": len(tr), "test_maps": len(te),
-           "hidden_ocean": float(hidden.float().sum() / (~land).sum() / len(te)), "far": float((hidden & ~near).sum() / hidden.sum()),
-           "rmse_celsius": {n: {w: float(error(f, te, m).sqrt() * scale) for w, m in
-                                (("hidden", hidden), ("near", near), ("far", hidden & ~near))} for n, f in fills.items()},
-           "settings": {"neighbours_steps": steps, "patterns": best[2], "noise": best[3]}}
-    k = int(np.argmin(np.abs(days[te.cpu()] - np.datetime64("2015-12-01"))))
-    figure(out / "unet.png", days[int(te[k])], a[te[k]] * scale, x[k, 0] * scale,
+    places = {"hidden": hidden, "near": near, "far": hidden & ~near}
+    res |= {"hidden_ocean": float(hidden.float().sum() / ocean.sum() / len(te)), "far": float((hidden & ~near).sum() / hidden.sum()),
+            "rmse_celsius": {n: {w: float(error(f, te, m).sqrt() * scale) for w, m in places.items()} for n, f in fills.items()},
+            "unet_seeds": [float(error(f, te, hidden).sqrt() * scale) for f in each]}
+    each_map = {n: ((fills[n] - torch.nan_to_num(a[te])).square() * hidden).sum(1) for n in ("optimal interpolation", "U-Net")}
+    res["maps_where_unet_is_better"] = float((each_map["U-Net"] < each_map["optimal interpolation"]).float().mean())
+    k = int(np.argmin(np.abs(times[te.cpu()] - np.datetime64("2015-12-01T00", "h"))))
+    figure(out / f"{name}.png", times[int(te[k])].astype("datetime64[D]"), a[te[k]] * scale, x[k, 0] * scale,
            {n: (fills[n][k] * scale).masked_fill(land, float("nan")) for n in ("neighbours", "optimal interpolation", "U-Net")},
            era5.land(LEVEL, quick))
-    return "unet", res
+    return name, res
 
 
 def figure(path, day, truth, seen, fills, coast):
@@ -176,4 +244,4 @@ def figure(path, day, truth, seen, fills, coast):
 
 
 if __name__ == "__main__":
-    cli(__doc__, main)
+    cli(__doc__, main, ("perfect", "every cloud is detected"))

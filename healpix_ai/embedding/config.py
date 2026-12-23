@@ -33,6 +33,9 @@ class EmbedConfig:
     overlap: float = 1.5                   # patch width / cell width; at 1, 4 to 12 % of the ground is not read
     holdout_level: int = 7                 # validation split: whole cells of this level ...
     holdout_every: int = 10                # ... one in this many
+    # images without contrast (open sea) teach little: keep this share of them, drawn again every epoch
+    flat_keep: float = 1.0
+    flat_threshold: float = 0.1            # contrast (see TokenDataset.contrast) under which an image is flat
     # --- cell id and date given to the network ----------------------------------
     use_cell_id: bool = True
     use_date: bool = True
@@ -53,6 +56,7 @@ class EmbedConfig:
     mask_ratio: list = field(default_factory=lambda: [0.1, 0.5])
     patch_weight: float = 1.0
     koleo_weight: float = 0.1
+    recon_weight: float = 0.0              # predict the mean and std of every channel, for hidden and visible tokens
     student_temp: float = 0.1
     teacher_temp: list = field(default_factory=lambda: [0.04, 0.07])
     teacher_temp_epochs: float = 10

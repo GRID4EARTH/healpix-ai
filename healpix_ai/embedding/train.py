@@ -14,11 +14,12 @@ import math
 import time
 from pathlib import Path
 
+import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
 from .config import EmbedConfig
-from .data import TokenDataset
+from .data import FlatSampler, TokenDataset
 from .evaluate import embedding_health
 from .ssl import SelfDistillation
 
@@ -50,7 +51,18 @@ def train(cfg: EmbedConfig, max_steps: int | None = None, resume: bool = True, l
     else:
         stats = ds.statistics()
         stats_file.write_text(json.dumps(stats))
-    dl = DataLoader(ds, cfg.batch_size, shuffle=True, drop_last=True, num_workers=cfg.num_workers,
+    sampler = None
+    if cfg.flat_keep < 1:
+        f = out / "contrast.npy"
+        contrast = np.load(f) if f.exists() else ds.contrast(stats)
+        if len(contrast) != len(ds):
+            raise ValueError(f"{f}: computed for other images, delete it.")
+        np.save(f, contrast)
+        sampler = FlatSampler(contrast < cfg.flat_threshold, cfg.flat_keep, cfg.seed)
+        print(f"{int(sampler.flat.sum())} flat images of {len(ds)}, {sampler.n_flat} drawn per epoch", flush=True)
+        if len(sampler) < cfg.batch_size:
+            raise ValueError(f"{len(sampler)} images per epoch for a batch of {cfg.batch_size}.")
+    dl = DataLoader(ds, cfg.batch_size, shuffle=sampler is None, sampler=sampler, drop_last=True, num_workers=cfg.num_workers,
                     pin_memory=dev.type == "cuda", persistent_workers=cfg.num_workers > 0)
     model = SelfDistillation(cfg, stats).to(dev)
     named = list(model.student.named_parameters())
@@ -73,6 +85,8 @@ def train(cfg: EmbedConfig, max_steps: int | None = None, resume: bool = True, l
     done = False
     for epoch in range(epoch0, cfg.epochs):
         model.train()
+        if sampler is not None:
+            sampler.epoch = epoch
         acc, seen, t0 = {}, 0, time.time()
         for batch in dl:
             batch = {k: v.to(dev, non_blocking=True) for k, v in batch.items()}

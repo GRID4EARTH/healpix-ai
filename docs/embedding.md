@@ -70,7 +70,9 @@ write_shard(
 * Values are stored in float16. For units with very large or very small numbers, pass
   `scale={"fine": 1e-3}`.
 * Choose `image_ids` with care: the network learns what it sees. Leave out clouds, and do not let
-  open water or desert take over.
+  open water or desert take over. `flat_keep: 0.1` draws only a tenth of the images without contrast
+  in each epoch, others every time. The contrast of every training image is written in
+  `contrast.npy` in `out_dir`: look at its histogram to set `flat_threshold`.
 
 The patches are cut with `HealPixPatches` from healpix-analyse. They are north-up everywhere on the
 sphere, whatever the orientation of the cells. `mode="nested"` takes the cells as they are,
@@ -110,6 +112,18 @@ blocks: a global view is three of them, a local view is one, a mask hides groups
 tokens. There is no zoom, no flip and no rotation: ground scale, north and shadows keep their
 meaning.
 
+### Keeping the measured values
+
+The student must recognise a place under altered values, so it tends to ignore what the alteration
+changes. For a photograph this is wanted. For a calibrated measurement, such as a reflectance or a
+temperature, the value itself is information. Two settings protect it:
+
+* `aug_gain`, `aug_channel_gain` and `aug_offset` set how much the values are changed. Keep them
+  close to the real uncertainty of the instrument;
+* `recon_weight` adds a second task, off by default: from the vector of each token, a linear layer
+  must give the mean and the standard deviation of every channel, before alteration, for the hidden
+  tokens as well as the visible ones.
+
 ### Cell id and date
 
 Both are given to the network as two extra tokens.
@@ -144,14 +158,18 @@ The scores use only the held-out regions.
 
 | Score | Question |
 |---|---|
-| `retrieval` | does an image find the same cell at another date? |
+| `retrieval` | does an image find the same cell at another date? `top1_contrast` leaves out the flat images, such as open sea |
 | `probe` | can a linear classifier read the label of a token? (needs `labels=` in `write_shard`) |
+| `probe_mlp` | the same with a small network instead of the linear classifier |
+| `probe_1000` | the same as `probe` with 1000 labelled tokens only |
 | `rank_image` | how many directions do the embeddings use? |
 
 Each score is given for the embedder (`image`, `image+meta`), for the id and the date alone
-(`shortcut`), for an untrained network (`untrained`) and for the mean and standard deviation of
-each channel (`spectral`). **An embedder that does not beat `spectral` has not learned anything
-useful yet.**
+(`shortcut`), for an untrained network (`untrained`), for the mean and standard deviation of each
+channel (`spectral`), and for these with their averages over the surrounding tokens
+(`spectral+context`). **An embedder that does not beat `spectral+context` with `probe_mlp` has not
+learned anything useful yet**: beating `spectral` with a linear classifier is easy, and proves
+little.
 
 ## 6. Use
 

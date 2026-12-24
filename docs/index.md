@@ -21,11 +21,11 @@ missing data.
 ::::{grid} 1 2 2 2
 :gutter: 3
 
-:::{grid-item-card} One answer per map
+:::{grid-item-card} The objects in a map
 :link: tutorials/resnet
 :link-type: doc
 
-A class, a count, an index. **ResNet**: find El Niño in the weather of one day.
+What is there, and where. **ResNet**: find the tropical storms in the wind, then follow them.
 :::
 
 :::{grid-item-card} One answer per cell
@@ -52,7 +52,7 @@ own embedder.
 :::
 ::::
 
-Start with the ResNet: it is the shortest.
+Start with the U-Net: it is the shortest.
 
 ## Real cases
 

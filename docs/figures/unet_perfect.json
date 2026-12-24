@@ -1,0 +1,51 @@
+{
+ "parameters": 1216193,
+ "train_maps": 2828,
+ "test_maps": 637,
+ "settings": {
+  "steps": 20,
+  "keep": 0.9,
+  "near": 61,
+  "noise": 0.01,
+  "limits_celsius": [
+   "inf",
+   "inf"
+  ]
+ },
+ "validation_celsius": {
+  "neighbours": 0.4345172941684723,
+  "optimal interpolation": 0.3823925852775574,
+  "U-Net": [
+   0.3768819570541382
+  ]
+ },
+ "hidden_ocean": 0.5562818646430969,
+ "far": 0.5819664001464844,
+ "rmse_celsius": {
+  "climatology": {
+   "hidden": 0.8189064860343933,
+   "near": 0.805683970451355,
+   "far": 0.828274130821228
+  },
+  "neighbours": {
+   "hidden": 0.4085283577442169,
+   "near": 0.3678740859031677,
+   "far": 0.4353943467140198
+  },
+  "optimal interpolation": {
+   "hidden": 0.3765164315700531,
+   "near": 0.3002552390098572,
+   "far": 0.4228920638561249
+  },
+  "U-Net": {
+   "hidden": 0.3687759041786194,
+   "near": 0.29868072271347046,
+   "far": 0.4118279218673706
+  }
+ },
+ "unet_seeds": [
+  0.3687759041786194
+ ],
+ "maps_where_unet_is_better": 0.9136577844619751,
+ "minutes": 2.5
+}

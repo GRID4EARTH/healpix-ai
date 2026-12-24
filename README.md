@@ -11,13 +11,13 @@ with them, trains them and measures what they are worth.
 
 | Tutorial | Network | Question |
 |---|---|---|
-| [Find El Niño in the weather](docs/tutorials/resnet.md) | ResNet | one answer per map |
+| [Find and follow the storms](docs/tutorials/resnet.md) | ResNet | which objects are in a map, and where |
 | [See the ocean under the clouds](docs/tutorials/unet.md) | U-Net | one answer per cell, with missing data |
 | [Forecast the next ten days](docs/tutorials/latent_forecast.md) | autoencoder, then LSTM or diffusion | the next maps, and how sure we are |
 | [Train your own embedder](docs/embedding.md) | vision transformer (ViT) | describe places without labels; example on Sentinel-2 |
 
 The first three run with one command on ERA5, the reanalysis of the weather since 1979. The command
-downloads a small extract once, and compares the network with the simple methods of the field:
+downloads an extract once, and compares the network with the simple methods of the field:
 
 ```bash
 python -m healpix_ai.tutorials.resnet

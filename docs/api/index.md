@@ -56,8 +56,24 @@ documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
    healpix_ai.tutorials.era5.anomalies
    healpix_ai.tutorials.era5.period
    healpix_ai.tutorials.era5.regrid
+   healpix_ai.tutorials.era5.constant
    healpix_ai.tutorials.common.fit
    healpix_ai.tutorials.common.draw_map
+   healpix_ai.tutorials.fast.speed_up
+```
+
+## Storms: wind, observed tracks, linking
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.tutorials.storms.DivergenceCurl
+   healpix_ai.tutorials.storms.load_wind
+   healpix_ai.tutorials.storms.load_tracks
+   healpix_ai.tutorials.storms.link
+   healpix_ai.tutorials.storms.score
+   healpix_ai.tutorials.resnet.detect
+   healpix_ai.tutorials.resnet.detect_maxima
 ```
 
 ## Toy planet
@@ -85,7 +101,7 @@ documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
    healpix_ai.metrics.acc
    healpix_ai.metrics.index_correlation
    healpix_ai.tutorials.latent.crps
-   healpix_ai.tutorials.resnet.ridge
+   healpix_ai.tutorials.latent.with_past_errors
    healpix_ai.tutorials.unet.OptimalInterpolation
 ```
 

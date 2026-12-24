@@ -5,7 +5,23 @@ vectors. `healpix_ai.embedding` trains one on your own HEALPix maps, without lab
 the result as a HEALPix map: one vector per cell.
 
 You need maps on HEALPix cells (NESTED order), with any channels and at any level. Several native
-resolutions can be mixed. Sentinel-2 is the worked example at the end.
+resolutions can be mixed. Sentinel-2 is the worked example, with [its results](#the-result-on-sentinel-2).
+
+:::{admonition} At a glance
+:class: tip
+
+- **In**: an image of 1.6 km cut into 256 tokens, 10 Sentinel-2 bands; the id of the cell and the date
+- **Out**: one vector of 384 numbers per token (100 m), and one per image
+- **Compared with**: the mean and spread of each band around the token, and an untrained network
+- **You learn**: tokens on HEALPix, training without labels, how to judge an embedder
+:::
+
+![Five images with their land cover, their embeddings in colour, and the nearest images found in other regions](figures/embedding.png)
+
+*Five Sentinel-2 images of regions never seen in the training, one drawn at random for each of five land covers. Second
+column: the land cover of ESA WorldCover (light grey: no class covers most of the token). Third: the token embeddings, their three
+main directions shown as red, green and blue; similar colours mean similar vectors. Right: the four images with the closest vectors, one per
+region. Forest, fields and coasts find their like. The town finds an industrial area and a village, but also two rocky hillsides.*
 
 ## 1. Choose three levels
 
@@ -70,7 +86,9 @@ write_shard(
 * Values are stored in float16. For units with very large or very small numbers, pass
   `scale={"fine": 1e-3}`.
 * Choose `image_ids` with care: the network learns what it sees. Leave out clouds, and do not let
-  open water or desert take over.
+  open water or desert take over. `flat_keep: 0.1` draws only a tenth of the images without contrast
+  in each epoch, others every time. The contrast of every training image is written in
+  `contrast.npy` in `out_dir`: look at its histogram to set `flat_threshold`.
 
 The patches are cut with `HealPixPatches` from healpix-analyse. They are north-up everywhere on the
 sphere, whatever the orientation of the cells. `mode="nested"` takes the cells as they are,
@@ -94,7 +112,8 @@ python -m healpix_ai.embedding.train my_config.yaml                   # resumes 
 What to watch in `train.jsonl`:
 
 * `rank_image` and `rank_token` say how many directions the embeddings use. A fall towards 1 is a
-  collapse: everything gets the same vector.
+  collapse: everything gets the same vector. In the Sentinel-2 run they end at 207 and 94. The first is measured on a batch of 256
+  images, so it cannot exceed 255; the second cannot exceed 384, the length of the vectors.
 * the losses are not a measure of quality, since the targets change during the training. Use the
   evaluation below.
 
@@ -109,6 +128,18 @@ HEALPix makes the views simple. In NESTED order, the four children of a cell are
 blocks: a global view is three of them, a local view is one, a mask hides groups of four sibling
 tokens. There is no zoom, no flip and no rotation: ground scale, north and shadows keep their
 meaning.
+
+### Keeping the measured values
+
+The student must recognise a place under altered values, so it tends to ignore what the alteration
+changes. For a photograph this is wanted. For a calibrated measurement, such as a reflectance or a
+temperature, the value itself is information. Two settings protect it:
+
+* `aug_gain`, `aug_channel_gain` and `aug_offset` set how much the values are changed. Keep them
+  close to the real uncertainty of the instrument;
+* `recon_weight` adds a second task, off by default: from the vector of each token, a linear layer
+  must give the mean and the standard deviation of every channel, before alteration, for the hidden
+  tokens as well as the visible ones.
 
 ### Cell id and date
 
@@ -144,14 +175,18 @@ The scores use only the held-out regions.
 
 | Score | Question |
 |---|---|
-| `retrieval` | does an image find the same cell at another date? |
+| `retrieval` | does an image find the same cell at another date? `top1_contrast` leaves out the flat images, such as open sea |
 | `probe` | can a linear classifier read the label of a token? (needs `labels=` in `write_shard`) |
+| `probe_mlp` | the same with a small network instead of the linear classifier |
+| `probe_1000` | the same as `probe` with 1000 labelled tokens only |
 | `rank_image` | how many directions do the embeddings use? |
 
 Each score is given for the embedder (`image`, `image+meta`), for the id and the date alone
-(`shortcut`), for an untrained network (`untrained`) and for the mean and standard deviation of
-each channel (`spectral`). **An embedder that does not beat `spectral` has not learned anything
-useful yet.**
+(`shortcut`), for an untrained network (`untrained`), for the mean and standard deviation of each
+channel (`spectral`), and for these with their averages over the surrounding tokens
+(`spectral+context`). **An embedder that does not beat `spectral+context` with `probe_mlp` has not
+learned anything useful yet**: beating `spectral` with a linear classifier is easy, and proves
+little.
 
 ## 6. Use
 
@@ -188,6 +223,68 @@ python -m healpix_ai.embedding.sentinel2 configs/embed_s2.yaml --stores stores.t
 
 `scripts/hpc_embed_tokens.sbatch` and `scripts/hpc_embed_train.sbatch` run the same steps with
 Slurm.
+
+The run below uses `configs/embed_s2.yaml` as it is:
+
+| | |
+|---|---|
+| Data | Sentinel-2 L2A from Spain to Scotland, 11 and 13 August 2026 |
+| Training | 69 448 images of 1.6 km, 17.8 million tokens |
+| Held out | 7 985 images in 48 regions of 50 km |
+| On disk | 118 GB of shards |
+| Network | vision transformer, 12 layers, 22.7 million parameters |
+| Time | 100 epochs, 6 h 49 on one A100 GPU (about 330 images per second) |
+
+### The result on Sentinel-2
+
+All the scores are those of the 48 held-out regions. The land cover is that of ESA WorldCover 2021, 8 classes. A classifier reads it
+from the vector of each token; it is trained on half of the regions and tested on the other half, then the reverse.
+
+| | Linear classifier | Small network | Linear, 1000 labels | Same place at the other date |
+|---|---|---|---|---|
+| Always the most frequent class | 34 % | 34 % | 34 % | |
+| Untrained network | 73.6 % | 78.0 % | 67.0 % | 5 % |
+| Mean and spread of the bands (`spectral`) | 73.0 % | 78.5 % | 64.3 % | 40 % |
+| The same with the surroundings (`spectral+context`) | 75.2 % | **79.7 %** | 68.1 % | 62 % |
+| **Embedder** | **76.5 %** | 79.2 % | **68.5 %** | **87 %** |
+
+The two halves differ by 1 to 6 points with all the labels, and the draws of 1000 labels by up to 10. So a gap of one point is not a
+difference. *Same place at the other date* is `top1_contrast`: 471 images, each to be found among about 4000; flat images such as open sea are left out.
+
+Tokens recognised by the small network, class by class:
+
+| | Trees | Shrubs | Grass | Crops | Built-up | Bare | Water | Wetland |
+|---|---|---|---|---|---|---|---|---|
+| `spectral+context` | 81 % | 30 % | **79 %** | 76 % | 84 % | **20 %** | **99 %** | 20 % |
+| **Embedder** | 81 % | 30 % | 78 % | **77 %** | 84 % | 18 % | 98 % | **27 %** |
+
+**The embedder recognises places.** Two days later it finds the same cell 87 times out of 100, against 62 for the band
+statistics, without the id or the date. This is what the training asks for: one vector per place, whatever the
+light. Two days are little, though: this does not show that it recognises a place in another season.
+
+**It does not map the land cover better than a simple method.** With a small network, the band statistics and their surroundings do as well.
+The same holds for the search by similarity: among the ten nearest images in other regions, 65 % have the same main class for the
+embedder, 70 % for the band statistics, 30 % by chance.
+
+**This test separates the methods badly.** An untrained network already reaches 78 %. In one image of August, at 100 m, the colour gives most of the
+land cover, and the labels have errors of their own and are five years older than the images. A task that needs the shape of the fields or
+the course of the seasons would say more.
+
+**Changing the settings did not help.** A second run drew ten times fewer flat images, altered the values
+less and added the prediction of the bands (`flat_keep: 0.1`, `aug_gain: 0.03`, `aug_channel_gain: 0.01`, `aug_offset: 0.02`, `recon_weight: 1`),
+for the same number of steps:
+
+| | Linear classifier | Small network | Linear, 1000 labels | Same place at the other date |
+|---|---|---|---|---|
+| First run | 76.5 % | 79.2 % | 68.5 % | 87 % |
+| Second run | 76.8 % | 78.8 % | 68.1 % | 87 % |
+
+The likely limit is the data: two days of one summer. The next step is several seasons for each place.
+
+**So, for your own data**: start with `spectral+context`, which costs nothing. Train an embedder if you want to
+recognise or compare places, and give it more variety than this example.
+
+The numbers are in [`docs/figures/embedding.json`](figures/embedding.json).
 
 ## Going to a whole archive
 

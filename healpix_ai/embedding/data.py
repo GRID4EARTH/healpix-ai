@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Sampler
 
 from .config import EmbedConfig
 from .tokens import children, date_features, extract_tokens, token_offsets
@@ -51,6 +51,23 @@ def write_shard(path, maps: dict, image_ids, date, cfg: EmbedConfig, *, labels: 
         "date": str(np.datetime64(date, "D")), "token_level": cfg.token_level, "image_level": cfg.image_level,
         "groups": cfg.groups, "overlap": cfg.overlap, "mode": mode, "scale": scale or {}}))
     return path
+
+
+class FlatSampler(Sampler):
+    """All the images with contrast and a share ``keep`` of the flat ones, drawn again every epoch."""
+
+    def __init__(self, flat, keep: float, seed: int = 0):
+        self.flat = torch.as_tensor(np.asarray(flat, bool))
+        self.n_flat, self.seed, self.epoch = int(round(float(keep) * int(self.flat.sum()))), seed, 0
+
+    def __len__(self):
+        return int((~self.flat).sum()) + self.n_flat
+
+    def __iter__(self):
+        g = torch.Generator().manual_seed(1_000_003 * self.seed + self.epoch)
+        a, b = torch.nonzero(~self.flat)[:, 0], torch.nonzero(self.flat)[:, 0]
+        i = torch.cat([a, b[torch.randperm(len(b), generator=g)[:self.n_flat]]])
+        return iter(i[torch.randperm(len(i), generator=g)].tolist())
 
 
 class TokenDataset(Dataset):
@@ -103,6 +120,26 @@ class TokenDataset(Dataset):
         for name in self.labels:
             out["label_" + name] = torch.from_numpy(np.array(self._arr(k, "labels_" + name)[j])).long()
         return out
+
+    def contrast(self, stats: dict, workers: int = 8) -> np.ndarray:
+        """Variability inside each image: standard deviation, between tokens, of their central pixel, in units
+        of the ``stats`` of each channel, averaged over the channels.  Close to 0 on open sea."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def one(k):
+            rows, acc, n = self.index[self.index[:, 0] == k, 1], 0.0, 0
+            for g in self.cfg.groups:
+                a = np.load(self.shards[k] / f"tokens_{g['name']}.npy", mmap_mode="r")
+                m = a.shape[-1] // 2
+                x = np.array(a[:, ::max(a.shape[1] // 64, 1), :, m, m], np.float64)[rows]      # [I, t, C]
+                ok = np.isfinite(x)
+                cnt, x = np.maximum(ok.sum(1), 1), np.where(ok, x, 0.0)
+                mean = x.sum(1) / cnt
+                var = (np.where(ok, x - mean[:, None], 0.0) ** 2).sum(1) / cnt
+                acc, n = acc + (np.sqrt(var) / np.maximum(stats[g["name"]]["std"], 1e-6)).sum(1), n + x.shape[-1]
+            return acc / n
+        with ThreadPoolExecutor(workers) as ex:
+            return np.concatenate(list(ex.map(one, range(len(self.shards)))))
 
     def statistics(self, n: int = 512, seed: int = 0) -> dict:
         """Mean and standard deviation of every channel, from ``n`` images."""

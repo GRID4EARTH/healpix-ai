@@ -196,16 +196,69 @@ def test_objective(cfg):
     assert torch.allclose(m.teacher["net"].mask_token, w0 + 0.1, atol=1e-6)
 
 
+def test_flat_images_are_drawn_less(cfg):
+    from healpix_ai.embedding.data import FlatSampler
+    s = FlatSampler(np.arange(100) < 40, 0.25, seed=3)
+    a = list(s)
+    s.epoch = 1
+    b = list(s)
+    assert len(s) == len(a) == len(set(a)) == 70 and {i for i in a if i >= 40} == set(range(40, 100))
+    assert {i for i in a if i < 40} != {i for i in b if i < 40}              # other flat images at the next epoch
+    s.epoch = 0
+    assert list(s) == a                                                     # a resumed training sees the same images
+    ds = TokenDataset(cfg, "all")
+    stats = {n: {"std": [1.0] * c} for n, (c, _) in cfg.group_shapes().items()}
+    c = ds.contrast(stats)
+    k = 7
+    x = ds[k]
+    ref = np.mean([v[:, j, v.shape[-1] // 2, v.shape[-1] // 2].double().numpy()[np.isfinite(
+        v[:, j, v.shape[-1] // 2, v.shape[-1] // 2].numpy())].std() for v in (x["fine"], x["coarse"]) for j in range(v.shape[1])])
+    assert c.shape == (192,) and np.isclose(c[k], ref)
+
+
+def test_reconstruction_target_is_the_clean_view(cfg):
+    from healpix_ai.embedding.ssl import token_summary
+    v = torch.randn(2, 5, 3, 4, 4)
+    v[0, 0, 0, 0] = float("nan")
+    v[1, 1, 2] = float("nan")
+    s, known = token_summary({"g": v})
+    assert s.shape == (2, 5, 6) and torch.isfinite(s).all() and not known[1, 1, 2] and known.sum() == 58
+    assert torch.allclose(s[0, 0, 0], v[0, 0, 0, 1:].mean()) and torch.allclose(s[0, 1, 4], v[0, 1, 1].std(correction=0))
+    torch.manual_seed(0)
+    c = EmbedConfig(**{**cfg.__dict__, "recon_weight": 1.0, "epochs": 1})
+    ds = TokenDataset(c, "train")
+    b = torch.utils.data.default_collate([ds[i] for i in range(8)])
+    m = SelfDistillation(c, ds.statistics(32)).train()
+    opt = torch.optim.AdamW(m.student.parameters(), 3e-3)
+    seen = []
+    for _ in range(40):
+        loss, logs = m(b, 0.05)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        seen.append(float(logs["recon"]))
+    assert m.student["recon"].weight.grad is not None and np.mean(seen[-5:]) < 0.7 * np.mean(seen[:3])
+
+
+def test_context_features():
+    from healpix_ai.embedding.evaluate import add_context
+    s = torch.arange(32.0).view(1, 16, 2)
+    c = add_context(s)
+    assert c.shape == (1, 16, 6) and torch.equal(c[..., :2], s)
+    assert torch.allclose(c[0, 5, 2:4], s[0, 4:8].mean(0)) and torch.allclose(c[0, 5, 4:], s[0].mean(0))
+
+
 def test_train_resume_evaluate_export(cfg):
     from healpix_ai.embedding.evaluate import evaluate
     from healpix_ai.embedding.train import train
-    half = EmbedConfig(**{**cfg.__dict__, "epochs": 2})
+    half = EmbedConfig(**{**cfg.__dict__, "epochs": 2, "flat_keep": 0.5, "recon_weight": 1.0})
     train(half, max_steps=3)
     path = train(half)                                                       # resumes from last.pt
     log = [json.loads(s) for s in open(f"{cfg.out_dir}/train.jsonl")]
     assert log[-1]["epoch"] == 1 and log[-1]["step"] > 3 and np.isfinite(log[-1]["image"])
     r = evaluate(path, "demo", num_workers=0)
     assert r["image"]["retrieval"]["queries"] > 0 and 0 <= r["image"]["probe"]["accuracy"] <= 1
+    assert {"probe", "probe_mlp", "probe_1000"} <= set(r["spectral+context"])
     net = HealpixEmbedder.load(path)
     out = list(embed_shards(net, cfg.data_root))
     assert len(out) == 2 and out[0]["tokens"].shape == (96 * 64, 32)

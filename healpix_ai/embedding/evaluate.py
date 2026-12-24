@@ -4,10 +4,13 @@
 
 * ``retrieval``: an image finds the same cell at another date (needs shards of several dates);
 * ``shortcut``: the same test with every pixel hidden: what the cell id and the date give alone;
-* ``probe``: a linear classifier of the token labels, trained on one half of the held-out regions
-  and tested on the other;
-* references: the same scores for an untrained network and for the mean and standard deviation of
-  each channel.
+  ``top1_contrast`` leaves out the flat images (open sea), where there is nothing to recognise;
+* ``probe``, ``probe_mlp``: a linear classifier and a small network on the token labels; each half
+  of the held-out regions is tested with a classifier trained on the other half;
+* ``probe_1000``: the linear classifier with 1000 labelled tokens only, mean of 6 draws;
+* references: the same scores for an untrained network, for the mean and standard deviation of each
+  channel (``spectral``), and for these with their means over 4, 16, 64... tokens around
+  (``spectral+context``), the one to beat.
 """
 
 from __future__ import annotations
@@ -54,14 +57,25 @@ def spectral_features(batch, names):
     return torch.cat(f, -1)
 
 
+def add_context(s):
+    """Token features and their means over the 4, 16, 64... tokens of the same parent cells."""
+    B, T, C = s.shape
+    out, n = [s], 4
+    while n <= T:
+        out.append(s.view(B, T // n, n, C).mean(2).repeat_interleave(n, 1))
+        n *= 4
+    return torch.cat(out, -1)
+
+
 @torch.no_grad()
 def collect(net, ds, how: str, batch_size=128, num_workers=4, label=None):
-    """Image and token features of a dataset; ``how``: image | image+meta | meta | spectral."""
+    """Image and token features of a dataset; ``how``: image | image+meta | meta | spectral | spectral+context."""
     img, tok, lab = [], [], []
     for b in DataLoader(ds, batch_size, num_workers=num_workers):
         b = {k: v.to(net.mask_token.device) for k, v in b.items()}
-        if how == "spectral":
+        if how.startswith("spectral"):
             t = spectral_features(b, net.tokenizer.names)
+            t = add_context(t) if how.endswith("context") else t
             i = torch.cat([t.mean(1), t.std(1)], -1)
         else:
             if how == "meta":
@@ -76,8 +90,10 @@ def collect(net, ds, how: str, batch_size=128, num_workers=4, label=None):
     return torch.cat(img), torch.cat(tok) if tok else None, torch.cat(lab) if lab else None
 
 
-def retrieval(img, image_ids, dates, device="cpu") -> dict:
+def retrieval(img, image_ids, dates, device="cpu", flat=None) -> dict:
     """Top-1 and top-5 rate of finding the same cell among all the images of another date."""
+    flat = np.zeros(len(image_ids), bool) if flat is None else np.asarray(flat)
+    hitc = nc = 0
     x = F.normalize((img - img.mean(0)) / img.std(0).clamp_min(1e-6), dim=-1).to(device)
     ids = torch.as_tensor(image_ids, device=device)
     dates = np.asarray(dates)
@@ -95,44 +111,58 @@ def retrieval(img, image_ids, dates, device="cpu") -> dict:
             ok = ids[g][top] == ids[q][:, None]
             hit1, hit5, n = hit1 + int(ok[:, 0].sum()), hit5 + int(ok.any(1).sum()), n + q.size
             sizes.append(g.size)
-    return {"top1": hit1 / n, "top5": hit5 / n, "queries": n, "gallery": int(np.mean(sizes))} if n else {}
+            hitc, nc = hitc + int(ok[:, 0].cpu().numpy()[~flat[q]].sum()), nc + int((~flat[q]).sum())
+    return {"top1": hit1 / n, "top5": hit5 / n, "queries": n, "gallery": int(np.mean(sizes)),
+            "top1_contrast": hitc / nc if nc else None, "queries_contrast": nc} if n else {}
 
 
-def linear_probe(tok, lab, region, *, steps=1500, max_tokens=200_000, seed=0, device="cpu") -> dict:
-    """Overall accuracy and mean class recall; train and test on different regions."""
-    g = torch.Generator().manual_seed(seed)
-    T = lab.shape[1]
-    # alternate the regions between train and test, in the order of their ids
+def probe(tok, lab, region, *, hidden=0, n_labels=None, draws=1, steps=1500, max_tokens=200_000, seed=0,
+          device="cpu") -> dict:
+    """Accuracy and mean class recall of a classifier (``hidden``: width of its hidden layer, 0 for linear).
+
+    The regions are split in two halves, each tested with a classifier trained on the other one."""
+    T, x, y = lab.shape[1], tok.flatten(0, 1), lab.reshape(-1)
     side = torch.as_tensor(np.unique(region, return_inverse=True)[1] % 2 == 0)[:, None].expand(-1, T).reshape(-1)
-    y, x = lab.reshape(-1), tok.flatten(0, 1)
+    K = 256
+    acc, conf = [], torch.zeros(K, K, dtype=torch.int64)
+    for draw in range(draws):
+        for fold in (0, 1):
+            g = torch.Generator().manual_seed(1000 * seed + 10 * draw + fold)
 
-    def pick(m):
-        i = torch.nonzero(m & (y != 255))[:, 0]
-        return i[torch.randperm(len(i), generator=g)[:max_tokens]]
-
-    a, b = pick(side), pick(~side)
-    if len(a) < 100 or len(b) < 100:
-        return {}
-    cls = torch.unique(y[a])
-    b = b[torch.isin(y[b], cls)]
-    mu, sd = x[a].mean(0), x[a].std(0).clamp_min(1e-6)
-    xa, xb = ((x[a] - mu) / sd).to(device), ((x[b] - mu) / sd).to(device)
-    ya, yb = torch.searchsorted(cls, y[a]).to(device), torch.searchsorted(cls, y[b]).to(device)
-    lin = torch.nn.Linear(xa.shape[1], len(cls), device=device)
-    torch.nn.init.zeros_(lin.weight)
-    opt = torch.optim.AdamW(lin.parameters(), lr=3e-3, weight_decay=1e-3)
-    with torch.enable_grad():
-        for k in range(steps):
-            i = torch.randint(len(xa), (4096,), device=device)
-            for q in opt.param_groups:
-                q["lr"] = 3e-3 * (1 - k / steps)
-            opt.zero_grad()
-            F.cross_entropy(lin(xa[i]), ya[i]).backward()
-            opt.step()
-    p = lin(xb).argmax(1)
-    rec = [float((p[yb == c] == c).float().mean()) for c in range(len(cls)) if (yb == c).sum() >= 50]
-    return {"accuracy": float((p == yb).float().mean()), "mean_recall": float(np.mean(rec)),
-            "majority": float(torch.bincount(yb).max() / len(yb)), "classes": len(rec), "n_test": len(yb)}
+            def pick(m, n):
+                i = torch.nonzero(m & (y != 255))[:, 0]
+                return i[torch.randperm(len(i), generator=g)[:n]]
+            s = side if fold == 0 else ~side
+            pool, b = pick(s, max_tokens), pick(~s, max_tokens)
+            if len(pool) < 100 or len(b) < 100:
+                return {}
+            mu, sd = x[pool].float().mean(0), x[pool].float().std(0).clamp_min(1e-6)
+            a = pool[:n_labels] if n_labels else pool
+            cls = torch.unique(y[a])
+            xa, ya = ((x[a].float() - mu) / sd).to(device), torch.searchsorted(cls, y[a]).to(device)
+            with torch.random.fork_rng(devices=[device] if str(device).startswith("cuda") else []), torch.enable_grad():
+                torch.manual_seed(1000 * seed + 10 * draw + fold)
+                d, k_ = x.shape[1], len(cls)
+                net = torch.nn.Linear(d, k_) if not hidden else torch.nn.Sequential(
+                    torch.nn.Linear(d, hidden), torch.nn.GELU(), torch.nn.Linear(hidden, k_))
+                net = net.to(device)
+                n_it = min(steps, 300) if n_labels else steps
+                opt = torch.optim.AdamW(net.parameters(), lr=3e-3, weight_decay=0.1 if n_labels else 1e-3)
+                for k in range(n_it):
+                    i = torch.randint(len(xa), (min(4096, 4 * len(xa)),), device=device)
+                    opt.param_groups[0]["lr"] = 3e-3 * (1 - k / n_it)
+                    opt.zero_grad()
+                    F.cross_entropy(net(xa[i]), ya[i]).backward()
+                    opt.step()
+            with torch.no_grad():
+                p = cls[net(((x[b].float() - mu) / sd).to(device)).argmax(1).cpu()]
+            acc.append(float((p == y[b]).float().mean()))
+            conf += torch.bincount(y[b].long() * K + p.long(), minlength=K * K).view(K, K)
+    n = conf.sum(1)
+    ok = n >= 50
+    return {"accuracy": float(conf.trace() / conf.sum()), "mean_recall": float((conf.diagonal()[ok] / n[ok]).mean()),
+            "majority": float(n.max() / n.sum()), "classes": int(ok.sum()), "n_test": int(n.sum()),
+            "accuracy_range": [min(acc), max(acc)]}
 
 
 def evaluate(path, label: str | None = None, data_root: str | None = None, num_workers: int = 4,
@@ -145,18 +175,23 @@ def evaluate(path, label: str | None = None, data_root: str | None = None, num_w
     ds = TokenDataset(cfg, split, labels=(label,) if label else ())
     dates = np.array([y * 1000 + d for y, d in ds.dates])[ds.index[:, 0]]
     region = ds.image_ids // 4 ** max(cfg.image_level - cfg.holdout_level, 0)
+    stats = {n: {"std": getattr(net.tokenizer, "std_" + n).cpu().numpy()} for n in net.tokenizer.names}
+    flat = ds.contrast(stats) < cfg.flat_threshold
     torch.manual_seed(1)
     blank = HealpixEmbedder(cfg).to(dev).eval()
     blank.tokenizer.load_state_dict({**blank.tokenizer.state_dict(), **{
         k: v for k, v in net.tokenizer.state_dict().items() if k.startswith(("mean_", "std_"))}})
-    res = {"images": len(ds), "regions": int(np.unique(region).size)}
+    res = {"images": len(ds), "regions": int(np.unique(region).size), "flat": int(flat.sum())}
     for name, model, how in (("image", net, "image"), ("image+meta", net, "image+meta"), ("shortcut", net, "meta"),
-                             ("untrained", blank, "image"), ("spectral", net, "spectral")):
+                             ("untrained", blank, "image"), ("spectral", net, "spectral"),
+                             ("spectral+context", net, "spectral+context")):
         lab_ = label if name != "shortcut" else None
         img, tok, lab = collect(model, ds, how, num_workers=num_workers, label=lab_)
-        r = {"retrieval": retrieval(img, ds.image_ids, dates, dev), "rank_image": effective_rank(img)}
+        r = {"retrieval": retrieval(img, ds.image_ids, dates, dev, flat), "rank_image": effective_rank(img)}
         if lab_:
-            r["probe"] = linear_probe(tok, lab, region, device=dev)
+            r["probe"] = probe(tok, lab, region, device=dev)
+            r["probe_mlp"] = probe(tok, lab, region, hidden=256, device=dev)
+            r["probe_1000"] = probe(tok, lab, region, n_labels=1000, draws=3, device=dev)
         res[name] = r
     return res
 

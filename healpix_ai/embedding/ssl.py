@@ -59,6 +59,20 @@ def koleo(x):
     return -torch.log((x - x[nn_]).norm(dim=-1) + 1e-6).mean()
 
 
+def token_summary(x: dict):
+    """Mean and standard deviation of every channel of normalised tokens ``[B, T, 2 C]``, and where they are known."""
+    out, known = [], []
+    for v in x.values():
+        ok = torch.isfinite(v)
+        n = ok.sum((-1, -2))
+        z = torch.where(ok, v, 0.0)
+        m = z.sum((-1, -2)) / n.clamp_min(1)
+        s = (torch.where(ok, z - m[..., None, None], 0.0) ** 2).sum((-1, -2)) / n.clamp_min(1)
+        out += [m, s.sqrt()]
+        known += [n > 0, n > 0]
+    return torch.cat(out, -1), torch.cat(known, -1)
+
+
 def random_mask(B: int, T: int, prob: float, ratio, device) -> torch.Tensor:
     """Masks of whole groups of four sibling tokens, on a share ``prob`` of the samples."""
     r = torch.empty(B, 1, device=device).uniform_(*ratio) * (torch.rand(B, 1, device=device) < prob)
@@ -76,6 +90,8 @@ class SelfDistillation(nn.Module):
             net.tokenizer.set_statistics(stats)
         h = (cfg.dim, cfg.head_hidden, cfg.head_bottleneck, cfg.prototypes)
         self.student = nn.ModuleDict({"net": net, "image": Head(*h), "token": Head(*h)})
+        if cfg.recon_weight:
+            self.student["recon"] = nn.Linear(cfg.dim, 2 * sum(len(g["channels"]) for g in cfg.groups))
         self.teacher = copy.deepcopy(self.student).requires_grad_(False).eval()
 
     def train(self, mode=True):
@@ -163,9 +179,18 @@ class SelfDistillation(nn.Module):
             loss_l = ce(S["image"](l_img), target.mean(0).repeat(L, 1))
             loss["image"] = (loss_g + L * loss_l) / (1 + L)
         zero = s_img.sum() * 0.0
+        if c.recon_weight:
+            # the values before augmentation, hidden groups included; hidden and visible tokens weigh the same
+            clean = [self._crop(x, xy, order[i, :, :3])[0] for i in range(2)]
+            want, known = token_summary({n: torch.cat([v[n] for v in clean]) for n in x})
+            with torch.autocast(dev.type, enabled=False):
+                err = F.smooth_l1_loss(S["recon"](s_tok.float()), want.clamp(-10, 10), reduction="none") * known
+            parts = [(err[m].sum() / known[m].sum().clamp_min(1)) for m in (mask, ~mask)]
+            loss["recon"] = 0.5 * (parts[0] + parts[1])
         loss["token"] = ce(S["token"](s_tok[mask]), target_tok) if target_tok is not None else zero
         loss["koleo"] = 0.5 * sum(koleo(v) for v in s_img.chunk(2)) if c.koleo_weight and B > 1 else zero
-        total = loss["image"] + c.patch_weight * loss["token"] + c.koleo_weight * loss["koleo"]
+        total = loss["image"] + c.patch_weight * loss["token"] + c.koleo_weight * loss["koleo"] \
+            + c.recon_weight * loss.get("recon", 0.0)
         logs = {k: v.detach() for k, v in loss.items()}
         # entropy of the targets, and of their mean: collapse shows as the second one falling to 0
         p = target.flatten(0, 1)

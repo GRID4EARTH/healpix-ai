@@ -177,6 +177,8 @@ RMS error of the pressure, in hPa:
 | LSTM, two surface fields | 1.94 | 3.34 | 4.35 | 5.59 | 6.19 | 6.75 |
 | LSTM, ten fields | 1.50 | 2.40 | 3.27 | 4.82 | 5.79 | 6.68 |
 
+For the temperature the gain is smaller: 1.60 °C against 1.75 at five days, and none at one day (0.78 against 0.76).
+
 **The diffusion gives an honest ensemble.** The members keep the contrast of real weather, to within 15 %, while the pressure maps
 of the LSTM lose 43 % of theirs in ten days. After the first day, the spread of the members matches the error of their mean
 to within 10 %; before, it is up to 21 % too wide.

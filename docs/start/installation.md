@@ -43,7 +43,7 @@ python -m healpix_ai.tutorials.resnet --quick
 
 A GPU is used when PyTorch finds one. The fast kernels of healpix-analyse are written with Triton and
 need CUDA 12. Without them the same layers run in plain PyTorch, more slowly. The tutorials then replace the
-convolutions by sparse products, which give the same result 5 to 10 times faster:
+convolutions by sparse products, which give the same result several times faster:
 
 ```python
 from healpix_ai.tutorials.fast import speed_up

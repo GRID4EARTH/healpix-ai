@@ -129,6 +129,13 @@ blocks: a global view is three of them, a local view is one, a mask hides groups
 tokens. There is no zoom, no flip and no rotation: ground scale, north and shadows keep their
 meaning.
 
+### Several dates of the same place
+
+With several dates per place in the shards, `cross_weight: 1.0` adds a task: from the embeddings of one date, a small
+predictor that is told another date must give what the teacher says of that date. The two embeddings are not
+asked to be equal, which would erase the seasons. The predictor serves only during the training and is not saved. The batches are
+then made of pairs of dates, so `batch_size` must be even. An image without a second date is used without this task.
+
 ### Keeping the measured values
 
 The student must recognise a place under altered values, so it tends to ignore what the alteration
@@ -191,6 +198,11 @@ the best choice.
 The linear classifiers are trained to convergence. Stopping after a fixed number of steps would favour
 the long vectors, because short ones need larger weights, which take longer to reach. Their penalty is
 chosen on a fifth of the training regions, kept aside, then all of them are used.
+
+When every place has its own dates, add `--seasons`: the dates are grouped by season, `retrieval` looks for a place in another
+season, and two scores are added. `probe_dates` reads the label from all the seasons of a place together, and `probe_season0` to
+`probe_season3` from one of them, winter first. `--data-root` evaluates the embedder on other shards, `--split all` on all their regions, and
+`--out` names the file.
 
 ## 6. Use
 
@@ -285,12 +297,64 @@ for the same number of steps:
 | First run | 75.0 % | 79.2 % | 69.4 % | 87 % |
 | Second run | 75.7 % | 78.8 % | 70.2 % | 87 % |
 
-The likely limit is the data: two days of one summer. The next step is several seasons for each place.
+The likely limit was the data: two days of one summer. The next section gives several seasons to each place.
 
 **So, for your own data**: start with `spectral` and `spectral+context`, which cost nothing; with few labels, try `spectral` first. Train an embedder if you want to
 recognise or compare places, and give it more variety than this example.
 
 The numbers are in [`docs/figures/embedding.json`](figures/embedding.json).
+
+### Four seasons, and pairs of dates
+
+Two more trainings use 92 742 images, the held-out regions included: up to four dates between December 2025 and November 2026 for the same places. The
+second one adds `cross_weight: 1.0`. The settings and the number of steps are otherwise those of the first run, called *August only* here.
+
+They are tested on two sets of places that no training has seen: the same land cover, 9020 images in 49 regions; and the crops of
+the French parcel register of 2025, 7 classes, 9312 images in 101 regions, in spring and autumn 2025.
+
+| Crops | One image | Two dates | 1000 labels | Same place in the other season |
+|---|---|---|---|---|
+| Always the most frequent class | 45 % | 47 % | 45 % | |
+| Untrained network | 76.3 % | 88.1 % | 61.6 % | 1 % |
+| `spectral` | 76.2 % | **89.6 %** | **68.2 %** | 2 % |
+| `spectral+context` | **78.2 %** | 88.9 % | 66.4 % | 3 % |
+| Embedder, August only | 77.6 % | 88.5 % | | 34 % |
+| Embedder, four seasons | 77.9 % | 89.0 % | | 36 % |
+| Embedder, four seasons and pairs | 77.8 % | 89.0 % | 64.9 % | **44 %** |
+
+| Land cover | One image | Four dates | 1000 labels | Same place in another season |
+|---|---|---|---|---|
+| Always the most frequent class | 32 % | 32 % | 32 % | |
+| Untrained network | 76.0 % | 75.7 % | 64.4 % | 5 % |
+| `spectral` | 75.7 % | **79.0 %** | **70.8 %** | 11 % |
+| `spectral+context` | 76.5 % | 75.9 % | 69.1 % | 15 % |
+| Embedder, August only | 76.5 % | 75.6 % | | 51 % |
+| Embedder, four seasons | **77.1 %** | 76.1 % | | 51 % |
+| Embedder, four seasons and pairs | 76.9 % | 75.8 % | 66.2 % | **64 %** |
+
+*One image* and the columns of dates use the small network, *1000 labels* the linear classifier. The two scores of 1000 labels
+that are missing were not computed.
+
+**The embedder recognises a place in another season**, which the band statistics cannot do, and the pairs of dates help: 44 % against 36, and
+64 % against 51. Each training was run once.
+
+**It still does not read the classes better.** With several dates or with few labels, the mean and the spread of the bands are the best
+choice. On one image the methods are within two points of each other. Three trainings on different data give the same scores, so more data of the same kind may not be enough.
+
+The numbers are in [`docs/figures/embedding_seasons.json`](figures/embedding_seasons.json).
+
+The shards come straight from the UTM products, and only the drawn images are converted, with `healpix_resample.PSFResampler`:
+
+```bash
+python -m healpix_ai.embedding.sentinel2_utm configs/embed_s2.yaml --scenes scenes.jsonl
+python -m healpix_ai.embedding.crops_fr configs/embed_s2.yaml --data-root data/s2_crops   # adds the crop labels
+python -m healpix_ai.embedding.evaluate runs/embed_s2/embedder.pt --label crop --split all --seasons \
+  --data-root data/s2_crops --out evaluation_crops.json
+```
+
+Each line of `scenes.jsonl` gives a level-7 cell, a date and the addresses of the EOPF Zarr products:
+`{"cell": 11946, "date": "2026-08-11", "products": ["https://..."]}`. `scripts/hpc_embed_scenes.sbatch` does the conversion with
+Slurm.
 
 ## Going to a whole archive
 
@@ -298,7 +362,7 @@ The training reads shards and does not know where they come from, so a larger so
 another writer. An archive such as Sentinel-2 is far too large to convert first and train later.
 The intended design, **not implemented yet**:
 
-* converters read scenes, convert only the drawn images to HEALPix and write shards;
+* converters read scenes, convert only the drawn images to HEALPix and write shards (`sentinel2_utm` does this for a list of scenes);
 * the training reads a rolling set of shards, and the oldest are deleted;
 * the draw is balanced over regions, seasons, years, land cover and cloud, because consecutive
   scenes repeat the same content.

@@ -19,7 +19,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from .config import EmbedConfig
-from .data import FlatSampler, TokenDataset
+from .data import FlatSampler, PairSampler, TokenDataset
 from .evaluate import embedding_health
 from .ssl import SelfDistillation
 
@@ -62,6 +62,10 @@ def train(cfg: EmbedConfig, max_steps: int | None = None, resume: bool = True, l
         print(f"{int(sampler.flat.sum())} flat images of {len(ds)}, {sampler.n_flat} drawn per epoch", flush=True)
         if len(sampler) < cfg.batch_size:
             raise ValueError(f"{len(sampler)} images per epoch for a batch of {cfg.batch_size}.")
+    if cfg.cross_weight:
+        sampler = PairSampler(ds.image_ids, cfg.seed, sampler)
+        i = ds.image_ids[np.fromiter(sampler, np.int64)].reshape(-1, 2)
+        print(f"{(i[:, 0] == i[:, 1]).mean():.0%} of the images next to another date of their place", flush=True)
     dl = DataLoader(ds, cfg.batch_size, shuffle=sampler is None, sampler=sampler, drop_last=True, num_workers=cfg.num_workers,
                     pin_memory=dev.type == "cuda", persistent_workers=cfg.num_workers > 0)
     model = SelfDistillation(cfg, stats).to(dev)

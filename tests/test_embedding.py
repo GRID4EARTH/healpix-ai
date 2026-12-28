@@ -273,3 +273,166 @@ def test_probe_1000_does_not_penalise_few_features():
     region = np.repeat(np.arange(10), 4)
     assert probe(x, y, region, n_labels=1000)["accuracy"] > 0.95
     assert probe(x, y, region)["accuracy"] > 0.95
+
+
+def test_seasons_and_stacked_dates(cfg):
+    from healpix_ai.embedding.evaluate import evaluate, season, stack_dates
+    day = [date_features(d)[1] for d in ("2026-01-05", "2026-02-28", "2026-03-01", "2026-06-01", "2026-09-01", "2026-12-01")]
+    assert season(day).tolist() == [0, 0, 1, 2, 3, 0]
+    tok = torch.arange(5.0)[:, None, None].expand(5, 2, 3)
+    k, x = stack_dates(tok, None, np.array([7, 8, 9, 9, 7]), np.array([0, 0, 0, 1, 1]))
+    assert k.tolist() == [0, 2] and x.shape == (2, 2, 6)
+    assert x[0, 0].tolist() == [0, 0, 0, 4, 4, 4] and x[1, 0].tolist() == [2, 2, 2, 3, 3, 3]
+    net = HealpixEmbedder(cfg)
+    net.save(f"{cfg.out_dir}_s.pt")
+    r = evaluate(f"{cfg.out_dir}_s.pt", "demo", num_workers=0, split="all", seasons=True, steps=20)      # March and December
+    assert r["image"]["retrieval"]["queries"] == 192 and r["image"]["probe_dates"]["n_test"] > 0
+
+
+def test_direct_conversion_from_utm(tmp_path):
+    """A plane in UTM, on two overlapping tiles, comes back in the tokens."""
+    pytest.importorskip("healpix_resample")
+    zarr = pytest.importorskip("zarr")
+    pyproj = pytest.importorskip("pyproj")
+    from healpix_ai.embedding import sentinel2_utm as u
+    assert u.tile_epsg("a/S2A_X_T30TXR_2.zarr") == 32630 and u.tile_epsg("S2A_X_T55HFA_2") == 32755
+    c = EmbedConfig(groups=[{"name": "r10", "level": 20, "channels": ["b02"]}, {"name": "r20", "level": 19, "channels": ["b05"]}],
+                    token_level=16, image_level=12, dim=32, heads=2)
+    im = 11946 * 4 ** 5 + 511
+    _, lon, lat = _unit([im], 12)
+    lon, lat = np.degrees(lon), np.degrees(lat)
+    lon = (lon + 180) % 360 - 180
+    zone = int(lon[0] // 6) + 31
+    to = pyproj.Transformer.from_crs(4326, 32600 + zone, always_xy=True)
+    e0, n0 = (float(np.round(v[0], -2)) for v in to.transform(lon, lat))
+
+    def plane(e, n):
+        return 0.3 + (e - e0) * 2e-5 + (n - n0) * 3e-5
+    urls = []
+    for k, off in enumerate((-2600.0, -400.0)):                    # neither tile holds the whole image
+        f = tmp_path / f"S2A_X_T{zone:02d}UF{'AB'[k]}_1.zarr"
+        g = zarr.open_group(str(f), mode="w")
+        for res, px, b in (("r10m", 10.0, "b02"), ("r20m", 20.0, "b05")):
+            x, y = e0 + off + px * (np.arange(3000 / px) + .5), n0 + 2500 - px * (np.arange(5000 / px) + .5)
+            h = g.create_group(f"measurements/reflectance/{res}")
+            for nm, v in (("x", x), ("y", y)):
+                h.create_array(nm, data=v)
+            dn = np.rint((plane(*np.meshgrid(x, y)) + 0.1) * 1e4).astype(np.uint16)
+            a = h.create_array(b, data=dn, chunks=(128, 128))
+            a.attrs.update({"scale_factor": 1e-4, "add_offset": -0.1})
+        urls.append(str(f))
+    maps = u.reflectances([u.Product(x) for x in urls], [im], c, workers=1)
+    for grp in c.groups:
+        v, ids = maps[grp["name"]]
+        lo, la = u.lonlat(ids, grp["level"])
+        want = plane(*to.transform(lo, la))
+        assert np.isfinite(v).all() and np.abs(v[0] - want).max() < 5e-4
+    write_shard(tmp_path / "s", maps, [im], "2026-01-05", c)
+    assert np.isfinite(np.load(tmp_path / "s" / "tokens_r10.npy")).all()
+
+
+def test_images_are_the_same_at_every_date():
+    from healpix_ai.embedding import sentinel2_utm as u
+    c = EmbedConfig(groups=[{"name": "r20", "level": 19, "channels": ["b05"]}], token_level=16, image_level=12)
+    scl = np.full(4 ** 12, 4, np.uint8)
+    a, n = u.draw_images(scl, 3, c, 48, 0.05, 0.1)
+    cloudy = scl.reshape(1024, -1).copy()
+    cloudy[a[:8] - 3 * 1024] = 9
+    b, m = u.draw_images(cloudy.ravel(), 3, c, 48, 0.05, 0.1)
+    assert n == 1024 and m == 1016 and len(b) == 48 and np.isin(b, a).sum() == 40
+
+
+def test_crop_labels():
+    pytest.importorskip("shapely")
+    from healpix_ai.embedding.crops_fr import rasterize
+    sq = lambda x, code: {"geometry": {"type": "Polygon", "coordinates": [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]]},
+                          "properties": {"code_group": code}}
+    v = rasterize([sq(0, "1"), sq(1, "19"), sq(2, "28")], np.array([0.5, 1.5, 2.5, 9.0]), np.full(4, 0.5))
+    assert v.tolist() == [0, 5, 254, 254] and (rasterize([], np.zeros(2), np.zeros(2)) == 254).all()
+
+
+def test_pairs_of_dates():
+    from healpix_ai.embedding.data import FlatSampler, PairSampler
+    ids = np.array([5, 7, 5, 9, 7, 5, 11, 7, 7, 13])                         # 3, 4, 1, 1 and 1 dates
+    s = PairSampler(ids, seed=1)
+    seen = []
+    for s.epoch in range(20):
+        i = np.array(list(s))
+        assert len(s) == 10 and sorted(i) == list(range(10))
+        p = ids[i].reshape(-1, 2)
+        assert (p[:, 0] == p[:, 1]).sum() == 3                               # one pair of 5, two of 7
+        seen.append(tuple(i))
+    assert len(set(seen)) > 10                                               # other partners at the next epoch
+    s.epoch = 3
+    assert tuple(s) == seen[3]                                               # a resumed training sees the same pairs
+    b = PairSampler(ids, base=FlatSampler(ids == 7, 0.5))
+    assert len(b) == len(list(b)) == 8 and (ids[list(b)] == 7).sum() == 2
+
+
+def test_prediction_of_the_other_date(cfg):
+    torch.manual_seed(0)
+    c = EmbedConfig(**{**cfg.__dict__, "cross_weight": 1.0, "cross_tokens": 8})
+    ds = TokenDataset(c, "train")
+    n = len(ds) // 2                                                         # the two dates hold the same images
+    assert (ds.image_ids[:n] == ds.image_ids[n:]).all()
+    b = torch.utils.data.default_collate([ds[i + k * n] for i in range(8, 12) for k in (0, 1)])
+    stats = ds.statistics(32)
+    m = SelfDistillation(c, stats).train()
+    loss, logs = m(b, 0.05)
+    loss.backward()
+    assert torch.isfinite(loss) and logs["cross_image"] > 0 and logs["cross_token"] > 0
+    none = [k for k, p in m.student.named_parameters() if p.grad is None]
+    assert not none, none
+    # images of different places are not asked to predict each other
+    single = torch.utils.data.default_collate([ds[i] for i in range(8)])
+    loss, logs = m(single, 0.05)
+    assert torch.isfinite(loss) and logs["cross_image"] == 0 and logs["cross_token"] == 0
+    # nor is a place without data at the other date, for its tokens
+    hole = {k: v.clone() for k, v in b.items()}
+    for g in ("fine", "coarse"):
+        hole[g][:] = float("nan")
+    assert m(hole, 0.05)[1]["cross_token"] == 0
+    # the answer depends on the date that is asked for
+    p, img, tok = m.student["cross"].eval(), torch.randn(2, 32), torch.randn(2, 64, 32)
+    with torch.no_grad():
+        for k in p.blocks:
+            k.g1.fill_(1.0), k.g2.fill_(1.0)
+        day = lambda d: (torch.tensor([2024, 2024]), torch.tensor([d, d]))
+        a, z = (p(img, tok, b["xy"][:2], day(10), day(d))[1] for d in (20, 200))
+    assert a.shape == tok.shape and not torch.allclose(a, z, atol=1e-4)
+    with pytest.raises(ValueError):
+        EmbedConfig(**{**c.__dict__, "batch_size": 7})
+
+
+def test_the_other_date_is_learned(cfg):
+    """The prediction beats a predictor that reads the images of other places."""
+    torch.manual_seed(0)
+    c = EmbedConfig(**{**cfg.__dict__, "cross_weight": 1.0, "cross_tokens": 16})
+    ds = TokenDataset(c, "train")
+    n = len(ds) // 2
+    b = torch.utils.data.default_collate([ds[i + k * n] for i in range(0, 32) for k in (0, 1)])
+    m = SelfDistillation(c, ds.statistics(32)).train()
+    opt = torch.optim.AdamW(m.student.parameters(), 3e-3)
+    for _ in range(60):
+        loss, _ = m(b, 0.05)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        m.update_teacher(0.95)
+    m.eval()
+    wrong = {k: v.clone() for k, v in b.items()}
+    for g in ("fine", "coarse", "xy"):
+        wrong[g][::2] = b[g][::2].roll(5, 0)
+    with torch.no_grad():
+        right, bad = (np.mean([float(m(v, 0.05)[1]["cross_token"]) for _ in range(8)]) for v in (b, wrong))
+    assert right < bad
+
+
+def test_train_with_pairs(cfg):
+    from healpix_ai.embedding.train import train
+    c = EmbedConfig(**{**cfg.__dict__, "cross_weight": 1.0, "flat_keep": 0.5, "out_dir": cfg.out_dir + "_pairs"})
+    train(c, max_steps=3)
+    net = HealpixEmbedder.load(train(c))
+    log = [json.loads(s) for s in open(f"{c.out_dir}/train.jsonl")]
+    assert log[-1]["epoch"] == 1 and np.isfinite(log[-1]["cross_token"])
+    assert not [k for k in net.state_dict() if "cross" in k]                 # the predictor is not kept

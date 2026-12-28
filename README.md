@@ -51,6 +51,8 @@ out = net(maps)                           # one value per cell, same shape
 
 * [Sea-surface temperature, months ahead](docs/sst_forecast.md): ERA5, against persistence and a
   linear inverse model.
+* [A masked model of the weather](docs/foundation.md): a small foundation model trained on ERA5 without
+  labels, then used for the rain and the storms with few examples.
 * [`rust/hpx-unet`](rust/hpx-unet/README.md): trains the U-Nets of the parameter-efficiency study
   (HEALPix gauge convolution, GCN, GAT, flat and the EGU26 oriented GNN) on one GPU without Python,
   1.3× to 16× faster than the PyTorch loop, with a float64 equivalence check against the PyTorch

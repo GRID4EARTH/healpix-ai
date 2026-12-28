@@ -47,6 +47,20 @@ documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
    healpix_ai.embedding.export.write_zarr
 ```
 
+## Masked model of the weather
+
+```{eval-rst}
+.. autoapisummary::
+
+   healpix_ai.foundation.data.load
+   healpix_ai.foundation.windows.Normaliser
+   healpix_ai.foundation.windows.Windows
+   healpix_ai.foundation.model.MaskedModel
+   healpix_ai.foundation.references.Linear
+   healpix_ai.foundation.references.Covariance
+   healpix_ai.foundation.few_labels.StormHead
+```
+
 ## ERA5 for the tutorials
 
 ```{eval-rst}

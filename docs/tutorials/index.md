@@ -26,7 +26,8 @@ Three options are common to all:
 * `--out my_dir` chooses where the results go.
 * `--weights my_dir` keeps the trained networks. The next run reads them instead of training again.
 
-The last one, the embedder, needs your own maps.
+The last one, the embedder, needs your own maps. A larger example uses the same data: [a masked model of the weather](../foundation.md),
+pretrained without labels, then tested on the rain and on the storms.
 
 ## The data: ERA5
 

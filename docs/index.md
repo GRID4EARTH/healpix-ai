@@ -67,6 +67,14 @@ The latent forecast on ERA5, against persistence and a linear inverse model: wha
 does not yet.
 :::
 
+:::{grid-item-card} A masked model of the weather
+:link: foundation
+:link-type: doc
+
+A small foundation model trained on ERA5 without labels, then used for the rain and the storms with few
+examples: where it helps, and where a simple method does as well.
+:::
+
 :::{grid-item-card} hpx-unet, the fast trainer
 :link: hpx_unet
 :link-type: doc
@@ -107,6 +115,7 @@ caption: Real cases
 hidden: true
 ---
 Sea-surface temperature <sst_forecast>
+Masked model of the weather <foundation>
 hpx-unet <hpx_unet>
 ```
 

@@ -57,6 +57,10 @@ class EmbedConfig:
     patch_weight: float = 1.0
     koleo_weight: float = 0.1
     recon_weight: float = 0.0              # predict the mean and std of every channel, for hidden and visible tokens
+    # two dates of the same place side by side in a batch: from one, predict the other, whose date is given
+    cross_weight: float = 0.0
+    cross_depth: int = 2                   # blocks of the predictor, used during the training only
+    cross_tokens: int = 32                 # tokens predicted per global view
     student_temp: float = 0.1
     teacher_temp: list = field(default_factory=lambda: [0.04, 0.07])
     teacher_temp_epochs: float = 10
@@ -86,6 +90,8 @@ class EmbedConfig:
             raise ValueError("image_level must be coarser (smaller) than token_level.")
         if self.token_level - self.image_level < 2:
             raise ValueError("an image needs at least 16 tokens: token_level - image_level >= 2.")
+        if self.cross_weight and self.batch_size % 2:
+            raise ValueError("cross_weight needs an even batch_size: a batch is made of pairs.")
         for g in self.groups:
             if g["level"] < self.token_level:
                 raise ValueError(f"group {g['name']}: its level must be >= token_level.")

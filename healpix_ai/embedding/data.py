@@ -70,6 +70,36 @@ class FlatSampler(Sampler):
         return iter(i[torch.randperm(len(i), generator=g)].tolist())
 
 
+class PairSampler(Sampler):
+    """Every image once per epoch, two dates of the same place side by side.
+
+    The pairs are drawn again every epoch.  An image left without a partner (one date, or an odd
+    number of dates) stands next to one of another place; their ids differ, which tells them apart.
+    ``base``: a :class:`FlatSampler`, to pair only the images it draws.
+    """
+
+    def __init__(self, image_ids, seed: int = 0, base: FlatSampler | None = None):
+        self.ids, self.seed, self.base, self.epoch = np.asarray(image_ids), seed, base, 0
+
+    def __len__(self):
+        return (len(self.ids) if self.base is None else len(self.base)) // 2 * 2
+
+    def __iter__(self):
+        rng = np.random.default_rng([self.seed, self.epoch])
+        if self.base is None:
+            i = rng.permutation(len(self.ids))
+        else:
+            self.base.epoch = self.epoch
+            i = np.fromiter(self.base, np.int64)
+        i = i[np.argsort(self.ids[i], kind="stable")]              # dates of a place together, in random order
+        _, start, count = np.unique(self.ids[i], return_index=True, return_counts=True)
+        rank = np.arange(len(i)) - np.repeat(start, count)
+        alone = (rank == np.repeat(count, count) - 1) & (rank % 2 == 0)
+        rest = rng.permutation(i[alone])
+        pairs = np.concatenate([i[~alone].reshape(-1, 2), rest[:len(rest) // 2 * 2].reshape(-1, 2)])
+        return iter(pairs[rng.permutation(len(pairs))].ravel().tolist())
+
+
 class TokenDataset(Dataset):
     """Images of the shards of ``cfg.data_root``; ``split`` is "train", "val" or "all".
 

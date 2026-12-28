@@ -1,0 +1,826 @@
+{
+ "crops": {
+  "embedder, August only": {
+   "retrieval": {
+    "top1": 0.3380024360535932,
+    "top5": 0.4395554202192448,
+    "queries": 6568,
+    "gallery": 4656,
+    "top1_contrast": 0.33805390589310186,
+    "queries_contrast": 6567
+   },
+   "rank_image": 323.6462707519531,
+   "probe_mlp": {
+    "accuracy": 0.7763950228691101,
+    "mean_recall": 0.6045317053794861,
+    "majority": 0.45389750599861145,
+    "classes": 7,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7677749991416931,
+     0.7850149869918823
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.8851226568222046,
+    "mean_recall": 0.7919368743896484,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8816575407981873,
+     0.8886845111846924
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.8680860996246338,
+    "mean_recall": 0.7380698323249817,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8672306537628174,
+     0.8689654469490051
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7076846361160278,
+    "mean_recall": 0.5053353309631348,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.692660927772522,
+     0.7231280207633972
+    ]
+   }
+  },
+  "embedder, four seasons": {
+   "retrieval": {
+    "top1": 0.3590133982947625,
+    "top5": 0.451278928136419,
+    "queries": 6568,
+    "gallery": 4656,
+    "top1_contrast": 0.3590680676107812,
+    "queries_contrast": 6567
+   },
+   "rank_image": 313.25091552734375,
+   "probe_mlp": {
+    "accuracy": 0.7792099714279175,
+    "mean_recall": 0.607639729976654,
+    "majority": 0.45389750599861145,
+    "classes": 7,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.770799994468689,
+     0.7876200079917908
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.8895342946052551,
+    "mean_recall": 0.7974583506584167,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8862691521644592,
+     0.8928906917572021
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.8701502084732056,
+    "mean_recall": 0.7396298050880432,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.869572639465332,
+     0.8707439303398132
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7103790044784546,
+    "mean_recall": 0.502100944519043,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.69510817527771,
+     0.7260764241218567
+    ]
+   }
+  },
+  "embedder, four seasons, pairs of dates": {
+   "retrieval": {
+    "top1": 0.43696711327649207,
+    "top5": 0.5331912302070646,
+    "queries": 6568,
+    "gallery": 4656,
+    "top1_contrast": 0.4370336531140551,
+    "queries_contrast": 6567
+   },
+   "rank_image": 279.52117919921875,
+   "probe_mlp": {
+    "accuracy": 0.7780550122261047,
+    "mean_recall": 0.6045969724655151,
+    "majority": 0.45389750599861145,
+    "classes": 7,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7684749960899353,
+     0.7876350283622742
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.8902879357337952,
+    "mean_recall": 0.7994834184646606,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8873151540756226,
+     0.8933438062667847
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.8689731359481812,
+    "mean_recall": 0.7399044632911682,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8669543862342834,
+     0.8710482120513916
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7122697234153748,
+    "mean_recall": 0.5059694647789001,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.6982066631317139,
+     0.7267255783081055
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.6491596102714539
+   }
+  },
+  "untrained": {
+   "retrieval": {
+    "top1": 0.008221680876979293,
+    "top5": 0.01750913520097442,
+    "queries": 6568,
+    "gallery": 4656,
+    "top1_contrast": 0.008222932846048425,
+    "queries_contrast": 6567
+   },
+   "rank_image": 43.66271209716797,
+   "probe_mlp": {
+    "accuracy": 0.7629799842834473,
+    "mean_recall": 0.5737903714179993,
+    "majority": 0.45389750599861145,
+    "classes": 7,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7539849877357483,
+     0.7719749808311462
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.8811277747154236,
+    "mean_recall": 0.7799044847488403,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8761183619499207,
+     0.8862770795822144
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.8607966303825378,
+    "mean_recall": 0.7235440611839294,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8583758473396301,
+     0.8632850050926208
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7001750469207764,
+    "mean_recall": 0.47290727496147156,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.6862993836402893,
+     0.7144383788108826
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.6162137389183044
+   }
+  },
+  "spectral": {
+   "retrieval": {
+    "top1": 0.019183922046285017,
+    "top5": 0.04902557856272838,
+    "queries": 6568,
+    "gallery": 4656,
+    "top1_contrast": 0.019186843307446324,
+    "queries_contrast": 6567
+   },
+   "rank_image": 11.127670288085938,
+   "probe_mlp": {
+    "accuracy": 0.762024998664856,
+    "mean_recall": 0.5542003512382507,
+    "majority": 0.45389750599861145,
+    "classes": 7,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7535300254821777,
+     0.7705199718475342
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.8961635231971741,
+    "mean_recall": 0.8071801066398621,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8954002261161804,
+     0.8969481587409973
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.8713206648826599,
+    "mean_recall": 0.7299966216087341,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8700594902038574,
+     0.8726171255111694
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7082881927490234,
+    "mean_recall": 0.4675538241863251,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.6946871280670166,
+     0.7222691774368286
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.6820837259292603
+   }
+  },
+  "spectral+context": {
+   "retrieval": {
+    "top1": 0.029232643118148598,
+    "top5": 0.05831303288672351,
+    "queries": 6568,
+    "gallery": 4656,
+    "top1_contrast": 0.02923709456372773,
+    "queries_contrast": 6567
+   },
+   "rank_image": 14.649033546447754,
+   "probe_mlp": {
+    "accuracy": 0.7821725010871887,
+    "mean_recall": 0.613609254360199,
+    "majority": 0.45389750599861145,
+    "classes": 7,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7722300291061401,
+     0.7921149730682373
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.8885306119918823,
+    "mean_recall": 0.7989972233772278,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8867625594139099,
+     0.8903480768203735
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.8749353885650635,
+    "mean_recall": 0.7588940858840942,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.8738158345222473,
+     0.8760862350463867
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7092052102088928,
+    "mean_recall": 0.5046852231025696,
+    "majority": 0.4730713367462158,
+    "classes": 7,
+    "n_test": 299885,
+    "accuracy_range": [
+     0.6945489645004272,
+     0.7242708206176758
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.6635841727256775
+   }
+  },
+  "images": 9312,
+  "regions": 101
+ },
+ "land cover": {
+  "embedder, August only": {
+   "retrieval": {
+    "top1": 0.3469337533221774,
+    "top5": 0.4175115660990255,
+    "queries": 20318,
+    "gallery": 2255,
+    "top1_contrast": 0.5115831544667309,
+    "queries_contrast": 13511
+   },
+   "rank_image": 324.45703125,
+   "probe_mlp": {
+    "accuracy": 0.7651875019073486,
+    "mean_recall": 0.56319659948349,
+    "majority": 0.3157849907875061,
+    "classes": 8,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7616249918937683,
+     0.768750011920929
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.756065845489502,
+    "mean_recall": 0.5900642275810242,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7187376618385315,
+     0.8186011910438538
+    ]
+   },
+   "probe_season0": {
+    "accuracy": 0.7058576941490173,
+    "mean_recall": 0.53272944688797,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6614369750022888,
+     0.7802750468254089
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.723943829536438,
+    "mean_recall": 0.5385756492614746,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6827188730239868,
+     0.7930073142051697
+    ]
+   },
+   "probe_season2": {
+    "accuracy": 0.7460263967514038,
+    "mean_recall": 0.5577914118766785,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.708384096622467,
+     0.8090879321098328
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7387855052947998,
+    "mean_recall": 0.5636374354362488,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7035204172134399,
+     0.797864556312561
+    ]
+   }
+  },
+  "embedder, four seasons": {
+   "retrieval": {
+    "top1": 0.342848705581258,
+    "top5": 0.4125406043901959,
+    "queries": 20318,
+    "gallery": 2255,
+    "top1_contrast": 0.506146327014218,
+    "queries_contrast": 13504
+   },
+   "rank_image": 323.0484924316406,
+   "probe_mlp": {
+    "accuracy": 0.7710999846458435,
+    "mean_recall": 0.5763291716575623,
+    "majority": 0.3157849907875061,
+    "classes": 8,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7668200135231018,
+     0.77538001537323
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.7608734369277954,
+    "mean_recall": 0.6079458594322205,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7182573080062866,
+     0.8322675228118896
+    ]
+   },
+   "probe_season0": {
+    "accuracy": 0.7183734774589539,
+    "mean_recall": 0.5430783033370972,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6721594333648682,
+     0.795795202255249
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.7278919219970703,
+    "mean_recall": 0.5493226647377014,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6848719120025635,
+     0.7999626398086548
+    ]
+   },
+   "probe_season2": {
+    "accuracy": 0.755222499370575,
+    "mean_recall": 0.5723240971565247,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7226234674453735,
+     0.8098351955413818
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.740251898765564,
+    "mean_recall": 0.5710222721099854,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7021908164024353,
+     0.8040151000022888
+    ]
+   }
+  },
+  "embedder, four seasons, pairs of dates": {
+   "retrieval": {
+    "top1": 0.4411359385766316,
+    "top5": 0.5644256324441382,
+    "queries": 20318,
+    "gallery": 2255,
+    "top1_contrast": 0.6352932464454977,
+    "queries_contrast": 13504
+   },
+   "rank_image": 284.41473388671875,
+   "probe_mlp": {
+    "accuracy": 0.7687774896621704,
+    "mean_recall": 0.5720747113227844,
+    "majority": 0.3157849907875061,
+    "classes": 8,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7635700106620789,
+     0.7739850282669067
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.7584992051124573,
+    "mean_recall": 0.6000406742095947,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7179656624794006,
+     0.826404333114624
+    ]
+   },
+   "probe_season0": {
+    "accuracy": 0.7175838351249695,
+    "mean_recall": 0.5316351652145386,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6671927571296692,
+     0.8020032644271851
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.7268659472465515,
+    "mean_recall": 0.5366928577423096,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6881744265556335,
+     0.7916852235794067
+    ]
+   },
+   "probe_season2": {
+    "accuracy": 0.757731020450592,
+    "mean_recall": 0.5711298584938049,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7247422337532043,
+     0.8129966855049133
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.755131185054779,
+    "mean_recall": 0.5828348398208618,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7232754230499268,
+     0.808498740196228
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.6616191864013672
+   }
+  },
+  "untrained": {
+   "retrieval": {
+    "top1": 0.033320208681956884,
+    "top5": 0.06624667782262034,
+    "queries": 20318,
+    "gallery": 2255,
+    "top1_contrast": 0.0485781990521327,
+    "queries_contrast": 13504
+   },
+   "rank_image": 16.26898193359375,
+   "probe_mlp": {
+    "accuracy": 0.7603374719619751,
+    "mean_recall": 0.5527147650718689,
+    "majority": 0.3157849907875061,
+    "classes": 8,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.754984974861145,
+     0.76569002866745
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.7571938633918762,
+    "mean_recall": 0.5532500743865967,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7128102779388428,
+     0.8315489888191223
+    ]
+   },
+   "probe_season0": {
+    "accuracy": 0.69558185338974,
+    "mean_recall": 0.507211446762085,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.653974175453186,
+     0.7652866244316101
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.7218865156173706,
+    "mean_recall": 0.5147387981414795,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6843229532241821,
+     0.7848161458969116
+    ]
+   },
+   "probe_season2": {
+    "accuracy": 0.7305132746696472,
+    "mean_recall": 0.5376020669937134,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.695088267326355,
+     0.789860188961029
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7368409633636475,
+    "mean_recall": 0.5383255481719971,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.703151524066925,
+     0.7932803630828857
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.643622100353241
+   }
+  },
+  "spectral": {
+   "retrieval": {
+    "top1": 0.07239885815533025,
+    "top5": 0.13086918003740525,
+    "queries": 20318,
+    "gallery": 2255,
+    "top1_contrast": 0.10693127962085308,
+    "queries_contrast": 13504
+   },
+   "rank_image": 7.425197124481201,
+   "probe_mlp": {
+    "accuracy": 0.757272481918335,
+    "mean_recall": 0.5375076532363892,
+    "majority": 0.3157849907875061,
+    "classes": 8,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7542449831962585,
+     0.7602999806404114
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.7899444103240967,
+    "mean_recall": 0.5932988524436951,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7578188180923462,
+     0.8437639474868774
+    ]
+   },
+   "probe_season0": {
+    "accuracy": 0.7385974526405334,
+    "mean_recall": 0.544730007648468,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7048928737640381,
+     0.7950623035430908
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.7527891993522644,
+    "mean_recall": 0.5345104932785034,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7162672281265259,
+     0.8139739036560059
+    ]
+   },
+   "probe_season2": {
+    "accuracy": 0.7687427997589111,
+    "mean_recall": 0.5675104260444641,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7462814450263977,
+     0.8063718676567078
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.7441033720970154,
+    "mean_recall": 0.5541657209396362,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7155466675758362,
+     0.7919439077377319
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.7075066566467285
+   }
+  },
+  "spectral+context": {
+   "retrieval": {
+    "top1": 0.09907471207796043,
+    "top5": 0.15277094202185254,
+    "queries": 20318,
+    "gallery": 2255,
+    "top1_contrast": 0.14684537914691942,
+    "queries_contrast": 13504
+   },
+   "rank_image": 8.661757469177246,
+   "probe_mlp": {
+    "accuracy": 0.7653350234031677,
+    "mean_recall": 0.5660873055458069,
+    "majority": 0.3157849907875061,
+    "classes": 8,
+    "n_test": 400000,
+    "accuracy_range": [
+     0.7650449872016907,
+     0.765625
+    ]
+   },
+   "probe_dates": {
+    "accuracy": 0.7587409019470215,
+    "mean_recall": 0.5784047842025757,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7179999947547913,
+     0.8269935250282288
+    ]
+   },
+   "probe_season0": {
+    "accuracy": 0.7266940474510193,
+    "mean_recall": 0.540447473526001,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6846403479576111,
+     0.7971460223197937
+    ]
+   },
+   "probe_season1": {
+    "accuracy": 0.7433620691299438,
+    "mean_recall": 0.5496496558189392,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7022851705551147,
+     0.8121775388717651
+    ]
+   },
+   "probe_season2": {
+    "accuracy": 0.7620605230331421,
+    "mean_recall": 0.5792849659919739,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.7383297085762024,
+     0.8018164038658142
+    ]
+   },
+   "probe_season3": {
+    "accuracy": 0.727145254611969,
+    "mean_recall": 0.563297688961029,
+    "majority": 0.31819623708724976,
+    "classes": 8,
+    "n_test": 186165,
+    "accuracy_range": [
+     0.6830877065658569,
+     0.8009542226791382
+    ]
+   },
+   "probe_1000": {
+    "accuracy": 0.691263735294342
+   }
+  },
+  "images": 9020,
+  "regions": 49
+ }
+}

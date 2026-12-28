@@ -195,8 +195,26 @@ def probe(tok, lab, region, *, hidden=0, n_labels=None, draws=1, steps=1500, max
             "accuracy_range": [min(acc), max(acc)]}
 
 
+def season(days) -> np.ndarray:
+    """0 to 3 from the day of the year: December to February, March to May, June to August, September to November."""
+    return np.searchsorted([60, 152, 244, 335], np.asarray(days), side="right") % 4
+
+
+def stack_dates(tok, lab, image_ids, group):
+    """Token features of the same image in every ``group`` (season), side by side: ``(rows, features)``.
+
+    Only the images seen in all the groups are kept; ``rows`` are their positions in the first one."""
+    where = [dict(zip(image_ids[group == g].tolist(), np.flatnonzero(group == g).tolist())) for g in np.unique(group)]
+    ids = sorted(set.intersection(*(set(w) for w in where)))
+    rows = [np.array([w[i] for i in ids], np.int64) for w in where]
+    return rows[0], torch.cat([tok[r] for r in rows], -1) if ids else tok[:0]
+
+
 def evaluate(path, label: str | None = None, data_root: str | None = None, num_workers: int = 4,
-             split: str = "val") -> dict:
+             split: str = "val", seasons: bool = False, steps: int = 1500) -> dict:
+    """``seasons``: the dates of one season count as one, for shards where every cell has its own dates.
+    ``retrieval`` then looks for a place in another season, and ``probe_dates`` reads the label from
+    all the seasons of a place together.  ``steps``: length of the training of the classifiers."""
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     net = HealpixEmbedder.load(path, dev)
     if data_root:
@@ -204,6 +222,8 @@ def evaluate(path, label: str | None = None, data_root: str | None = None, num_w
     cfg = net.cfg
     ds = TokenDataset(cfg, split, labels=(label,) if label else ())
     dates = np.array([y * 1000 + d for y, d in ds.dates])[ds.index[:, 0]]
+    if seasons:
+        dates = season(dates % 1000)
     region = ds.image_ids // 4 ** max(cfg.image_level - cfg.holdout_level, 0)
     stats = {n: {"std": getattr(net.tokenizer, "std_" + n).cpu().numpy()} for n in net.tokenizer.names}
     flat = ds.contrast(stats) < cfg.flat_threshold
@@ -219,9 +239,16 @@ def evaluate(path, label: str | None = None, data_root: str | None = None, num_w
         img, tok, lab = collect(model, ds, how, num_workers=num_workers, label=lab_)
         r = {"retrieval": retrieval(img, ds.image_ids, dates, dev, flat), "rank_image": effective_rank(img)}
         if lab_:
-            r["probe"] = probe(tok, lab, region, device=dev)
-            r["probe_mlp"] = probe(tok, lab, region, hidden=256, device=dev)
-            r["probe_1000"] = probe(tok, lab, region, n_labels=1000, draws=3, device=dev)
+            r["probe"] = probe(tok, lab, region, steps=steps, device=dev)
+            r["probe_mlp"] = probe(tok, lab, region, hidden=256, steps=steps, device=dev)
+            r["probe_1000"] = probe(tok, lab, region, n_labels=1000, draws=3, steps=steps, device=dev)
+            if seasons:
+                k, x = stack_dates(tok, lab, ds.image_ids, dates)
+                r["probe_dates"] = probe(x, lab[k], region[k], hidden=256, steps=steps, device=dev) if len(k) else {}
+                # the same images with one season, to compare
+                for g in np.unique(dates):
+                    m = np.flatnonzero((dates == g) & np.isin(ds.image_ids, ds.image_ids[k]))
+                    r[f"probe_season{g}"] = probe(tok[m], lab[m], region[m], hidden=256, steps=steps, device=dev) if len(k) else {}
         res[name] = r
     return res
 
@@ -232,9 +259,12 @@ def main(argv=None):
     p.add_argument("--label")
     p.add_argument("--data-root")
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--split", default="val", choices=("val", "train", "all"))
+    p.add_argument("--seasons", action="store_true", help="one group per season instead of one per date")
+    p.add_argument("--out", default="evaluation.json", help="file written next to the embedder")
     a = p.parse_args(argv)
-    r = evaluate(a.embedder, a.label, a.data_root, a.workers)
-    Path(a.embedder).with_name("evaluation.json").write_text(json.dumps(r, indent=1))
+    r = evaluate(a.embedder, a.label, a.data_root, a.workers, a.split, a.seasons)
+    Path(a.embedder).with_name(a.out).write_text(json.dumps(r, indent=1))
     print(json.dumps(r, indent=1))
 
 

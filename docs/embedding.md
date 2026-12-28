@@ -185,8 +185,12 @@ Each score is given for the embedder (`image`, `image+meta`), for the id and the
 (`shortcut`), for an untrained network (`untrained`), for the mean and standard deviation of each
 channel (`spectral`), and for these with their averages over the surrounding tokens
 (`spectral+context`). **An embedder that does not beat `spectral+context` with `probe_mlp` has not
-learned anything useful yet**: beating `spectral` with a linear classifier is easy, and proves
-little.
+learned anything useful yet**. Compare with `spectral` too: with few labels, its short vectors can be
+the best choice.
+
+The linear classifiers are trained to convergence. Stopping after a fixed number of steps would favour
+the long vectors, because short ones need larger weights, which take longer to reach. Their penalty is
+chosen on a fifth of the training regions, kept aside, then all of them are used.
 
 ## 6. Use
 
@@ -243,13 +247,14 @@ from the vector of each token; it is trained on half of the regions and tested o
 | | Linear classifier | Small network | Linear, 1000 labels | Same place at the other date |
 |---|---|---|---|---|
 | Always the most frequent class | 34 % | 34 % | 34 % | |
-| Untrained network | 73.6 % | 78.0 % | 67.0 % | 5 % |
-| Mean and spread of the bands (`spectral`) | 73.0 % | 78.5 % | 64.3 % | 40 % |
-| The same with the surroundings (`spectral+context`) | 75.2 % | **79.7 %** | 68.1 % | 62 % |
-| **Embedder** | **76.5 %** | 79.2 % | **68.5 %** | **87 %** |
+| Untrained network | 72.8 % | 78.0 % | 68.6 % | 5 % |
+| Mean and spread of the bands (`spectral`) | 75.5 % | 78.5 % | **73.9 %** | 40 % |
+| The same with the surroundings (`spectral+context`) | **76.2 %** | **79.7 %** | 73.3 % | 62 % |
+| **Embedder** | 75.0 % | 79.2 % | 69.4 % | **87 %** |
 
-The two halves differ by 1 to 6 points with all the labels, and the draws of 1000 labels by up to 10. So a gap of one point is not a
-difference. *Same place at the other date* is `top1_contrast`: 471 images, each to be found among about 4000; flat images such as open sea are left out.
+The two halves differ by 1 to 6 points with all the labels, and the results with 1000 labels by up to 8. The choice of the penalty also counts:
+adding the id and the date hardly changes the vectors of the embedder, yet moves its linear score from 75.0 to 73.7 %. So a gap of one or two
+points is not a difference. *Same place at the other date* is `top1_contrast`: 471 images, each to be found among about 4000; flat images such as open sea are left out.
 
 Tokens recognised by the small network, class by class:
 
@@ -262,7 +267,8 @@ Tokens recognised by the small network, class by class:
 statistics, without the id or the date. This is what the training asks for: one vector per place, whatever the
 light. Two days are little, though: this does not show that it recognises a place in another season.
 
-**It does not map the land cover better than a simple method.** With a small network, the band statistics and their surroundings do as well.
+**It does not map the land cover better than a simple method.** With all the labels, the band statistics and their surroundings do as well,
+with a linear classifier or a small network. With 1000 labels they do better, by about 4 points.
 The same holds for the search by similarity: among the ten nearest images in other regions, 65 % have the same main class for the
 embedder, 70 % for the band statistics, 30 % by chance.
 
@@ -276,12 +282,12 @@ for the same number of steps:
 
 | | Linear classifier | Small network | Linear, 1000 labels | Same place at the other date |
 |---|---|---|---|---|
-| First run | 76.5 % | 79.2 % | 68.5 % | 87 % |
-| Second run | 76.8 % | 78.8 % | 68.1 % | 87 % |
+| First run | 75.0 % | 79.2 % | 69.4 % | 87 % |
+| Second run | 75.7 % | 78.8 % | 70.2 % | 87 % |
 
 The likely limit is the data: two days of one summer. The next step is several seasons for each place.
 
-**So, for your own data**: start with `spectral+context`, which costs nothing. Train an embedder if you want to
+**So, for your own data**: start with `spectral` and `spectral+context`, which cost nothing; with few labels, try `spectral` first. Train an embedder if you want to
 recognise or compare places, and give it more variety than this example.
 
 The numbers are in [`docs/figures/embedding.json`](figures/embedding.json).

@@ -263,3 +263,13 @@ def test_train_resume_evaluate_export(cfg):
     out = list(embed_shards(net, cfg.data_root))
     assert len(out) == 2 and out[0]["tokens"].shape == (96 * 64, 32)
     assert np.array_equal(out[0]["token_ids"], np.sort(out[0]["token_ids"])) and out[1]["date"] == "2024-12-31"
+
+
+def test_probe_1000_does_not_penalise_few_features():
+    """Three classes along one feature: the middle one needs large weights, out of reach of a few gradient steps."""
+    from healpix_ai.embedding.evaluate import probe
+    x = torch.rand(40, 256, 1, generator=torch.Generator().manual_seed(0)) * 2 - 1
+    y = ((x[..., 0] > -0.3).long() + (x[..., 0] > 0.3).long()).to(torch.uint8)
+    region = np.repeat(np.arange(10), 4)
+    assert probe(x, y, region, n_labels=1000)["accuracy"] > 0.95
+    assert probe(x, y, region)["accuracy"] > 0.95

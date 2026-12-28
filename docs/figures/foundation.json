@@ -1,0 +1,1250 @@
+{
+ "reconstruction": {
+  "valid": {
+   "hole": {
+    "persistence": 0.9854,
+    "usual value": 0.9854,
+    "same field": 0.1471,
+    "all fields": 0.1126,
+    "masked model": 0.0659
+   },
+   "next map": {
+    "persistence": 0.17,
+    "usual value": 0.9854,
+    "same field": 0.107,
+    "all fields": 0.0932,
+    "masked model": 0.0528
+   },
+   "no wind": {
+    "persistence": 1.0085,
+    "usual value": 1.0085,
+    "all fields": 0.1326,
+    "masked model": 0.0903
+   },
+   "no pressure": {
+    "persistence": 0.9687,
+    "usual value": 0.9687,
+    "all fields": 0.0124,
+    "masked model": 0.0123
+   },
+   "no temperature": {
+    "persistence": 1.0073,
+    "usual value": 1.0073,
+    "all fields": 0.2567,
+    "masked model": 0.1756
+   },
+   "no moisture": {
+    "persistence": 0.9911,
+    "usual value": 0.9911,
+    "all fields": 0.1342,
+    "masked model": 0.0873
+   },
+   "surface only": {
+    "persistence": 0.9787,
+    "usual value": 0.9787,
+    "all fields": 0.3537,
+    "masked model": 0.3688
+   },
+   "random": {
+    "persistence": 0.7741,
+    "usual value": 0.9855,
+    "same field": 0.0789,
+    "all fields": 0.0547,
+    "masked model": 0.0395
+   }
+  },
+  "test2016": {
+   "hole": {
+    "persistence": 1.1531,
+    "usual value": 1.1531,
+    "same field": 0.1533,
+    "all fields": 0.118,
+    "masked model": 0.0692
+   },
+   "next map": {
+    "persistence": 0.1787,
+    "usual value": 1.1531,
+    "same field": 0.1121,
+    "all fields": 0.0979,
+    "masked model": 0.0559
+   },
+   "no wind": {
+    "persistence": 1.0269,
+    "usual value": 1.0269,
+    "all fields": 0.1373,
+    "masked model": 0.0939
+   },
+   "no pressure": {
+    "persistence": 1.0339,
+    "usual value": 1.0339,
+    "all fields": 0.013,
+    "masked model": 0.0127
+   },
+   "no temperature": {
+    "persistence": 1.1625,
+    "usual value": 1.1625,
+    "all fields": 0.2715,
+    "masked model": 0.1843
+   },
+   "no moisture": {
+    "persistence": 1.1498,
+    "usual value": 1.1498,
+    "all fields": 0.1433,
+    "masked model": 0.0943
+   },
+   "surface only": {
+    "persistence": 1.201,
+    "usual value": 1.201,
+    "all fields": 0.3922,
+    "masked model": 0.4126
+   },
+   "random": {
+    "persistence": 0.8971,
+    "usual value": 1.1532,
+    "same field": 0.0821,
+    "all fields": 0.0571,
+    "masked model": 0.0413
+   }
+  },
+  "test2021": {
+   "hole": {
+    "persistence": 1.0281,
+    "usual value": 1.0281,
+    "same field": 0.1496,
+    "all fields": 0.1153,
+    "masked model": 0.0686
+   },
+   "next map": {
+    "persistence": 0.1755,
+    "usual value": 1.0281,
+    "same field": 0.1098,
+    "all fields": 0.0963,
+    "masked model": 0.0564
+   },
+   "no wind": {
+    "persistence": 1.0009,
+    "usual value": 1.0009,
+    "all fields": 0.1343,
+    "masked model": 0.0917
+   },
+   "no pressure": {
+    "persistence": 1.0174,
+    "usual value": 1.0174,
+    "all fields": 0.013,
+    "masked model": 0.0127
+   },
+   "no temperature": {
+    "persistence": 1.0689,
+    "usual value": 1.0689,
+    "all fields": 0.2756,
+    "masked model": 0.1911
+   },
+   "no moisture": {
+    "persistence": 1.0248,
+    "usual value": 1.0248,
+    "all fields": 0.1386,
+    "masked model": 0.0915
+   },
+   "surface only": {
+    "persistence": 1.0281,
+    "usual value": 1.0281,
+    "all fields": 0.373,
+    "masked model": 0.387
+   },
+   "random": {
+    "persistence": 0.807,
+    "usual value": 1.0282,
+    "same field": 0.0806,
+    "all fields": 0.0561,
+    "masked model": 0.0411
+   }
+  },
+  "hk27": {
+   "hole": {
+    "persistence": 1.2341,
+    "usual value": 1.2341,
+    "same field": 0.1708,
+    "all fields": 0.1367,
+    "masked model": 0.0777
+   },
+   "next map": {
+    "persistence": 0.192,
+    "usual value": 1.2341,
+    "same field": 0.124,
+    "all fields": 0.1103,
+    "masked model": 0.0639
+   },
+   "no wind": {
+    "persistence": 0.8992,
+    "usual value": 0.8992,
+    "all fields": 0.1531,
+    "masked model": 0.0952
+   },
+   "no pressure": {
+    "persistence": 0.8564,
+    "usual value": 0.8564,
+    "all fields": 0.0199,
+    "masked model": 0.0156
+   },
+   "no temperature": {
+    "persistence": 1.2521,
+    "usual value": 1.2521,
+    "all fields": 0.3736,
+    "masked model": 0.2386
+   },
+   "no moisture": {
+    "persistence": 1.3116,
+    "usual value": 1.3116,
+    "all fields": 0.1939,
+    "masked model": 0.126
+   },
+   "surface only": {
+    "persistence": 1.3574,
+    "usual value": 1.3574,
+    "all fields": 0.4875,
+    "masked model": 0.4465
+   },
+   "random": {
+    "persistence": 0.9525,
+    "usual value": 1.2326,
+    "same field": 0.0921,
+    "all fields": 0.067,
+    "masked model": 0.0474
+   }
+  }
+ },
+ "rain, error": {
+  "pretrained": {
+   "test2016": {
+    "4": [
+     0.3639,
+     0.3787,
+     0.3764
+    ],
+    "20": [
+     0.2903,
+     0.294,
+     0.2903
+    ],
+    "100": [
+     0.2238,
+     0.2232,
+     0.2238
+    ],
+    "1750": [
+     0.2041
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.366,
+     0.3826,
+     0.3867
+    ],
+    "20": [
+     0.2954,
+     0.2976,
+     0.2968
+    ],
+    "100": [
+     0.2301,
+     0.2295,
+     0.2315
+    ],
+    "1750": [
+     0.2093
+    ]
+   }
+  },
+  "pretrained, frozen": {
+   "test2016": {
+    "4": [
+     0.3614,
+     0.3716,
+     0.3636
+    ],
+    "20": [
+     0.2965,
+     0.2982,
+     0.2945
+    ],
+    "100": [
+     0.2695,
+     0.2699,
+     0.27
+    ],
+    "1750": [
+     0.267
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.3675,
+     0.3792,
+     0.373
+    ],
+    "20": [
+     0.2992,
+     0.3025,
+     0.3006
+    ],
+    "100": [
+     0.2747,
+     0.2747,
+     0.2747
+    ],
+    "1750": [
+     0.2714
+    ]
+   }
+  },
+  "untrained, frozen": {
+   "test2016": {
+    "4": [
+     0.6853,
+     0.6748,
+     0.6988
+    ],
+    "20": [
+     0.5429,
+     0.5342,
+     0.5378
+    ],
+    "100": [
+     0.5123,
+     0.5068,
+     0.5111
+    ],
+    "1750": [
+     0.5023
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.6642,
+     0.6628,
+     0.6836
+    ],
+    "20": [
+     0.5378,
+     0.5366,
+     0.5371
+    ],
+    "100": [
+     0.5065,
+     0.5036,
+     0.5043
+    ],
+    "1750": [
+     0.4982
+    ]
+   }
+  },
+  "from scratch": {
+   "test2016": {
+    "4": [
+     0.6871,
+     0.6706,
+     0.7036
+    ],
+    "20": [
+     0.5097,
+     0.5057,
+     0.5005
+    ],
+    "100": [
+     0.4073,
+     0.4054,
+     0.4085
+    ],
+    "1750": [
+     0.3891
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.6668,
+     0.6529,
+     0.682
+    ],
+    "20": [
+     0.5022,
+     0.4992,
+     0.4962
+    ],
+    "100": [
+     0.4027,
+     0.4013,
+     0.4004
+    ],
+    "1750": [
+     0.3826
+    ]
+   }
+  },
+  "ResNet": {
+   "test2016": {
+    "4": [
+     0.4224,
+     0.4429,
+     0.4516
+    ],
+    "20": [
+     0.3071,
+     0.3278,
+     0.3271
+    ],
+    "100": [
+     0.2748,
+     0.2691,
+     0.2678
+    ],
+    "1750": [
+     0.2605
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.4235,
+     0.4434,
+     0.4545
+    ],
+    "20": [
+     0.3065,
+     0.329,
+     0.3298
+    ],
+    "100": [
+     0.2769,
+     0.2717,
+     0.2694
+    ],
+    "1750": [
+     0.2627
+    ]
+   }
+  },
+  "network, cell by cell": {
+   "test2016": {
+    "4": [
+     0.3916,
+     0.386,
+     0.4044
+    ],
+    "20": [
+     0.3231,
+     0.3223,
+     0.3175
+    ],
+    "100": [
+     0.2874,
+     0.286,
+     0.2869
+    ],
+    "1750": [
+     0.2815
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.3927,
+     0.3867,
+     0.4035
+    ],
+    "20": [
+     0.3228,
+     0.3228,
+     0.3178
+    ],
+    "100": [
+     0.2882,
+     0.2869,
+     0.288
+    ],
+    "1750": [
+     0.2831
+    ]
+   }
+  },
+  "regression": {
+   "test2016": {
+    "4": [
+     0.472,
+     0.4725,
+     0.4873
+    ],
+    "20": [
+     0.4636,
+     0.4654,
+     0.4686
+    ],
+    "100": [
+     0.4645,
+     0.4626,
+     0.4636
+    ],
+    "1750": [
+     0.4626
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.4744,
+     0.4751,
+     0.4865
+    ],
+    "20": [
+     0.4676,
+     0.469,
+     0.4713
+    ],
+    "100": [
+     0.4678,
+     0.4659,
+     0.4672
+    ],
+    "1750": [
+     0.4661
+    ]
+   }
+  }
+ },
+ "rain, 10 mm or more": {
+  "pretrained": {
+   "test2016": {
+    "4": [
+     0.2632,
+     0.2577,
+     0.2497
+    ],
+    "20": [
+     0.3237,
+     0.321,
+     0.3184
+    ],
+    "100": [
+     0.3778,
+     0.3767,
+     0.3758
+    ],
+    "1750": [
+     0.396
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.2669,
+     0.2627,
+     0.2505
+    ],
+    "20": [
+     0.3259,
+     0.3262,
+     0.3219
+    ],
+    "100": [
+     0.3782,
+     0.3789,
+     0.3772
+    ],
+    "1750": [
+     0.3983
+    ]
+   }
+  },
+  "pretrained, frozen": {
+   "test2016": {
+    "4": [
+     0.2674,
+     0.2602,
+     0.2693
+    ],
+    "20": [
+     0.3137,
+     0.3163,
+     0.3184
+    ],
+    "100": [
+     0.339,
+     0.3385,
+     0.3407
+    ],
+    "1750": [
+     0.3403
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.2656,
+     0.2573,
+     0.2736
+    ],
+    "20": [
+     0.3199,
+     0.3221,
+     0.3235
+    ],
+    "100": [
+     0.3409,
+     0.3426,
+     0.3419
+    ],
+    "1750": [
+     0.343
+    ]
+   }
+  },
+  "untrained, frozen": {
+   "test2016": {
+    "4": [
+     0.1363,
+     0.1564,
+     0.1645
+    ],
+    "20": [
+     0.1961,
+     0.202,
+     0.191
+    ],
+    "100": [
+     0.2068,
+     0.2079,
+     0.2105
+    ],
+    "1750": [
+     0.2095
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.1548,
+     0.1651,
+     0.1707
+    ],
+    "20": [
+     0.2027,
+     0.2044,
+     0.1987
+    ],
+    "100": [
+     0.2122,
+     0.212,
+     0.2151
+    ],
+    "1750": [
+     0.2157
+    ]
+   }
+  },
+  "from scratch": {
+   "test2016": {
+    "4": [
+     0.1377,
+     0.1554,
+     0.1296
+    ],
+    "20": [
+     0.1833,
+     0.2113,
+     0.2088
+    ],
+    "100": [
+     0.2468,
+     0.2491,
+     0.2505
+    ],
+    "1750": [
+     0.2527
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.1524,
+     0.1626,
+     0.1457
+    ],
+    "20": [
+     0.1958,
+     0.2191,
+     0.2171
+    ],
+    "100": [
+     0.2537,
+     0.2547,
+     0.2542
+    ],
+    "1750": [
+     0.2591
+    ]
+   }
+  },
+  "ResNet": {
+   "test2016": {
+    "4": [
+     0.2706,
+     0.255,
+     0.2451
+    ],
+    "20": [
+     0.3287,
+     0.3137,
+     0.3189
+    ],
+    "100": [
+     0.3526,
+     0.353,
+     0.3473
+    ],
+    "1750": [
+     0.3629
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.2796,
+     0.2601,
+     0.2487
+    ],
+    "20": [
+     0.3376,
+     0.3186,
+     0.3245
+    ],
+    "100": [
+     0.3556,
+     0.3578,
+     0.3537
+    ],
+    "1750": [
+     0.3663
+    ]
+   }
+  },
+  "network, cell by cell": {
+   "test2016": {
+    "4": [
+     0.2924,
+     0.295,
+     0.2917
+    ],
+    "20": [
+     0.3126,
+     0.3196,
+     0.3218
+    ],
+    "100": [
+     0.3463,
+     0.3475,
+     0.3484
+    ],
+    "1750": [
+     0.352
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.2971,
+     0.2966,
+     0.2937
+    ],
+    "20": [
+     0.3196,
+     0.3224,
+     0.324
+    ],
+    "100": [
+     0.3515,
+     0.3529,
+     0.3527
+    ],
+    "1750": [
+     0.3564
+    ]
+   }
+  },
+  "regression": {
+   "test2016": {
+    "4": [
+     0.2759,
+     0.2735,
+     0.2596
+    ],
+    "20": [
+     0.2762,
+     0.2756,
+     0.2731
+    ],
+    "100": [
+     0.2736,
+     0.2766,
+     0.2739
+    ],
+    "1750": [
+     0.2756
+    ]
+   },
+   "test2021": {
+    "4": [
+     0.2778,
+     0.2706,
+     0.2651
+    ],
+    "20": [
+     0.2759,
+     0.276,
+     0.2752
+    ],
+    "100": [
+     0.2739,
+     0.2769,
+     0.2746
+    ],
+    "1750": [
+     0.2758
+    ]
+   }
+  }
+ },
+ "storms, F1": {
+  "pretrained": {
+   "test2016": {
+    "20": [
+     0.7679,
+     0.7645,
+     0.7597
+    ],
+    "100": [
+     0.8494,
+     0.7814,
+     0.7887
+    ],
+    "2000": [
+     0.8631
+    ]
+   },
+   "test2021": {
+    "20": [
+     0.7309,
+     0.691,
+     0.7436
+    ],
+    "100": [
+     0.7957,
+     0.7701,
+     0.7869
+    ],
+    "2000": [
+     0.8591
+    ]
+   }
+  },
+  "pretrained, frozen": {
+   "test2016": {
+    "20": [
+     0.6704,
+     0.7603,
+     0.7582
+    ],
+    "100": [
+     0.8432,
+     0.8435,
+     0.8757
+    ],
+    "2000": [
+     0.8796
+    ]
+   },
+   "test2021": {
+    "20": [
+     0.714,
+     0.7162,
+     0.7524
+    ],
+    "100": [
+     0.8104,
+     0.84,
+     0.8458
+    ],
+    "2000": [
+     0.8718
+    ]
+   }
+  },
+  "untrained, frozen": {
+   "test2016": {
+    "20": [
+     0.4084,
+     0.2825,
+     0.4248
+    ],
+    "100": [
+     0.4846,
+     0.6104,
+     0.6441
+    ],
+    "2000": [
+     0.8044
+    ]
+   },
+   "test2021": {
+    "20": [
+     0.303,
+     0.2798,
+     0.3107
+    ],
+    "100": [
+     0.3736,
+     0.564,
+     0.5936
+    ],
+    "2000": [
+     0.741
+    ]
+   }
+  },
+  "from scratch": {
+   "test2016": {
+    "20": [
+     0.5693,
+     0.4638,
+     0.4898
+    ],
+    "100": [
+     0.5836,
+     0.7446,
+     0.5812
+    ],
+    "2000": [
+     0.8235
+    ]
+   },
+   "test2021": {
+    "20": [
+     0.4668,
+     0.4372,
+     0.384
+    ],
+    "100": [
+     0.5373,
+     0.6811,
+     0.5639
+    ],
+    "2000": [
+     0.7938
+    ]
+   }
+  },
+  "ResNet": {
+   "test2016": {
+    "20": [
+     0.35,
+     0.3732,
+     0.4845
+    ],
+    "100": [
+     0.5656,
+     0.6564,
+     0.6465
+    ],
+    "2000": [
+     0.8389
+    ]
+   },
+   "test2021": {
+    "20": [
+     0.3425,
+     0.3084,
+     0.4234
+    ],
+    "100": [
+     0.5926,
+     0.6294,
+     0.6165
+    ],
+    "2000": [
+     0.786
+    ]
+   }
+  },
+  "curl maxima": {
+   "test2016": {
+    "20": [
+     0.7347,
+     0.7347,
+     0.6382
+    ],
+    "100": [
+     0.7742,
+     0.7388,
+     0.7742
+    ],
+    "2000": [
+     0.7742
+    ]
+   },
+   "test2021": {
+    "20": [
+     0.728,
+     0.728,
+     0.6635
+    ],
+    "100": [
+     0.724,
+     0.6887,
+     0.724
+    ],
+    "2000": [
+     0.724
+    ]
+   }
+  }
+ },
+ "week": {
+  "hole": {
+   "persistence": 1.2308,
+   "usual value": 1.2308,
+   "same field": 0.169,
+   "all fields": 0.1325,
+   "same field, week only": 0.4438,
+   "all fields, week only": 0.5434,
+   "masked model": 0.078,
+   "masked model, week only": 0.2719
+  },
+  "next map": {
+   "persistence": 0.1694,
+   "usual value": 1.2308,
+   "same field": 0.1138,
+   "all fields": 0.102,
+   "same field, week only": 0.2512,
+   "all fields, week only": 0.4124,
+   "masked model": 0.0644,
+   "masked model, week only": 0.1756
+  },
+  "no wind": {
+   "persistence": 0.9378,
+   "usual value": 0.9378,
+   "all fields": 0.1686,
+   "all fields, week only": 0.5287,
+   "masked model": 0.0961,
+   "masked model, week only": 0.3146
+  },
+  "no pressure": {
+   "persistence": 0.9743,
+   "usual value": 0.9743,
+   "all fields": 0.0206,
+   "all fields, week only": 0.1993,
+   "masked model": 0.0148,
+   "masked model, week only": 0.0698
+  },
+  "no temperature": {
+   "persistence": 1.0096,
+   "usual value": 1.0096,
+   "all fields": 0.3565,
+   "all fields, week only": 0.6712,
+   "masked model": 0.2372,
+   "masked model, week only": 0.4688
+  },
+  "no moisture": {
+   "persistence": 1.273,
+   "usual value": 1.273,
+   "all fields": 0.1893,
+   "all fields, week only": 0.7592,
+   "masked model": 0.1248,
+   "masked model, week only": 0.3119
+  },
+  "surface only": {
+   "persistence": 1.3766,
+   "usual value": 1.3766,
+   "all fields": 0.5264,
+   "all fields, week only": 0.6522,
+   "masked model": 0.4618,
+   "masked model, week only": 0.8518
+  },
+  "random": {
+   "persistence": 0.9456,
+   "usual value": 1.2348,
+   "same field": 0.0868,
+   "all fields": 0.064,
+   "same field, week only": 0.2307,
+   "all fields, week only": 0.3755,
+   "masked model": 0.0471,
+   "masked model, week only": 0.1536
+  }
+ },
+ "without the cell or the date": {
+  "test2016": {
+   "hole": {
+    "all known": 0.0692,
+    "usual value": 1.1531,
+    "cell unknown": 0.0699,
+    "date unknown": 0.0702,
+    "both unknown": 0.0708
+   },
+   "next map": {
+    "all known": 0.0559,
+    "usual value": 1.1531,
+    "cell unknown": 0.0573,
+    "date unknown": 0.0635,
+    "both unknown": 0.0644
+   },
+   "no wind": {
+    "all known": 0.0939,
+    "usual value": 1.0269,
+    "cell unknown": 0.0963,
+    "date unknown": 0.0971,
+    "both unknown": 0.0988
+   },
+   "no pressure": {
+    "all known": 0.0127,
+    "usual value": 1.0339,
+    "cell unknown": 0.0129,
+    "date unknown": 0.013,
+    "both unknown": 0.0132
+   },
+   "no temperature": {
+    "all known": 0.1843,
+    "usual value": 1.1625,
+    "cell unknown": 0.1876,
+    "date unknown": 0.2168,
+    "both unknown": 0.2187
+   },
+   "no moisture": {
+    "all known": 0.0943,
+    "usual value": 1.1498,
+    "cell unknown": 0.0954,
+    "date unknown": 0.0953,
+    "both unknown": 0.0961
+   },
+   "surface only": {
+    "all known": 0.4126,
+    "usual value": 1.201,
+    "cell unknown": 0.4194,
+    "date unknown": 0.423,
+    "both unknown": 0.4273
+   },
+   "random": {
+    "all known": 0.0413,
+    "usual value": 1.1532,
+    "cell unknown": 0.0419,
+    "date unknown": 0.0424,
+    "both unknown": 0.043
+   }
+  },
+  "test2021": {
+   "hole": {
+    "all known": 0.0686,
+    "usual value": 1.0281,
+    "cell unknown": 0.0693,
+    "date unknown": 0.0687,
+    "both unknown": 0.0693
+   },
+   "next map": {
+    "all known": 0.0564,
+    "usual value": 1.0281,
+    "cell unknown": 0.0577,
+    "date unknown": 0.0631,
+    "both unknown": 0.064
+   },
+   "no wind": {
+    "all known": 0.0917,
+    "usual value": 1.0009,
+    "cell unknown": 0.0939,
+    "date unknown": 0.0945,
+    "both unknown": 0.096
+   },
+   "no pressure": {
+    "all known": 0.0127,
+    "usual value": 1.0174,
+    "cell unknown": 0.0129,
+    "date unknown": 0.0129,
+    "both unknown": 0.013
+   },
+   "no temperature": {
+    "all known": 0.1911,
+    "usual value": 1.0689,
+    "cell unknown": 0.1942,
+    "date unknown": 0.22,
+    "both unknown": 0.2218
+   },
+   "no moisture": {
+    "all known": 0.0915,
+    "usual value": 1.0248,
+    "cell unknown": 0.0926,
+    "date unknown": 0.0917,
+    "both unknown": 0.0925
+   },
+   "surface only": {
+    "all known": 0.387,
+    "usual value": 1.0281,
+    "cell unknown": 0.3931,
+    "date unknown": 0.3949,
+    "both unknown": 0.3999
+   },
+   "random": {
+    "all known": 0.0411,
+    "usual value": 1.0282,
+    "cell unknown": 0.0417,
+    "date unknown": 0.0418,
+    "both unknown": 0.0423
+   }
+  },
+  "hk27": {
+   "hole": {
+    "all known": 0.0777,
+    "usual value": 1.2341,
+    "cell unknown": 0.0783,
+    "date unknown": 0.076,
+    "both unknown": 0.0766
+   },
+   "next map": {
+    "all known": 0.0639,
+    "usual value": 1.2341,
+    "cell unknown": 0.0654,
+    "date unknown": 0.0723,
+    "both unknown": 0.0728
+   },
+   "no wind": {
+    "all known": 0.0952,
+    "usual value": 0.8992,
+    "cell unknown": 0.0978,
+    "date unknown": 0.0996,
+    "both unknown": 0.0996
+   },
+   "no pressure": {
+    "all known": 0.0156,
+    "usual value": 0.8564,
+    "cell unknown": 0.0158,
+    "date unknown": 0.0161,
+    "both unknown": 0.0163
+   },
+   "no temperature": {
+    "all known": 0.2386,
+    "usual value": 1.2521,
+    "cell unknown": 0.2418,
+    "date unknown": 0.281,
+    "both unknown": 0.2818
+   },
+   "no moisture": {
+    "all known": 0.126,
+    "usual value": 1.3116,
+    "cell unknown": 0.1275,
+    "date unknown": 0.1252,
+    "both unknown": 0.1257
+   },
+   "surface only": {
+    "all known": 0.4465,
+    "usual value": 1.3574,
+    "cell unknown": 0.4469,
+    "date unknown": 0.4508,
+    "both unknown": 0.4603
+   },
+   "random": {
+    "all known": 0.0474,
+    "usual value": 1.2326,
+    "cell unknown": 0.048,
+    "date unknown": 0.0473,
+    "both unknown": 0.0477
+   }
+  }
+ }
+}

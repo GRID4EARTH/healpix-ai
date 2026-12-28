@@ -116,13 +116,42 @@ def retrieval(img, image_ids, dates, device="cpu", flat=None) -> dict:
             "top1_contrast": hitc / nc if nc else None, "queries_contrast": nc} if n else {}
 
 
+def fit_logistic(x, y, n_classes, group, penalties=(1e-5, 1e-4, 1e-3, 1e-2, 1e-1), max_select=20_000):
+    """Logistic regression run to convergence: returns the function ``features -> scores``.
+
+    A fixed number of gradient steps favours wide features: with few of them the weights have no time
+    to grow.  The L2 penalty is chosen on a fifth of the groups (regions), then all the rows are used.
+    A random fifth of the rows would share its regions with the others and ask for too little penalty."""
+    def fit(x, y, l2):
+        w = torch.zeros(x.shape[1] + 1, n_classes, device=x.device, requires_grad=True)
+        opt = torch.optim.LBFGS([w], max_iter=200, history_size=10, line_search_fn="strong_wolfe")
+
+        def loss():
+            opt.zero_grad()
+            v = F.cross_entropy(x @ w[1:] + w[0], y) + l2 * (w[1:] ** 2).sum()
+            v.backward()
+            return v
+        opt.step(loss)
+        w = w.detach()
+        return lambda q: q @ w[1:] + w[0]
+    g = torch.unique(group[:max_select], return_inverse=True)[1].to(x.device)
+    test = g % 5 == 0
+    if bool(test.all()):
+        return fit(x, y, 1e-2)
+    a, b = x[:max_select], y[:max_select]
+    score = [float((fit(a[~test], b[~test], q)(a[test]).argmax(1) == b[test]).float().mean()) for q in penalties]
+    return fit(x, y, penalties[int(np.argmax(score))])
+
+
 def probe(tok, lab, region, *, hidden=0, n_labels=None, draws=1, steps=1500, max_tokens=200_000, seed=0,
           device="cpu") -> dict:
     """Accuracy and mean class recall of a classifier (``hidden``: width of its hidden layer, 0 for linear).
 
-    The regions are split in two halves, each tested with a classifier trained on the other one."""
+    The regions are split in two halves, each tested with a classifier trained on the other one.
+    ``steps``: length of the training of the small network; the linear classifier runs to convergence."""
     T, x, y = lab.shape[1], tok.flatten(0, 1), lab.reshape(-1)
-    side = torch.as_tensor(np.unique(region, return_inverse=True)[1] % 2 == 0)[:, None].expand(-1, T).reshape(-1)
+    group = torch.as_tensor(np.unique(region, return_inverse=True)[1])[:, None].expand(-1, T).reshape(-1)
+    side = group % 2 == 0
     K = 256
     acc, conf = [], torch.zeros(K, K, dtype=torch.int64)
     for draw in range(draws):
@@ -143,17 +172,18 @@ def probe(tok, lab, region, *, hidden=0, n_labels=None, draws=1, steps=1500, max
             with torch.random.fork_rng(devices=[device] if str(device).startswith("cuda") else []), torch.enable_grad():
                 torch.manual_seed(1000 * seed + 10 * draw + fold)
                 d, k_ = x.shape[1], len(cls)
-                net = torch.nn.Linear(d, k_) if not hidden else torch.nn.Sequential(
-                    torch.nn.Linear(d, hidden), torch.nn.GELU(), torch.nn.Linear(hidden, k_))
-                net = net.to(device)
-                n_it = min(steps, 300) if n_labels else steps
-                opt = torch.optim.AdamW(net.parameters(), lr=3e-3, weight_decay=0.1 if n_labels else 1e-3)
-                for k in range(n_it):
-                    i = torch.randint(len(xa), (min(4096, 4 * len(xa)),), device=device)
-                    opt.param_groups[0]["lr"] = 3e-3 * (1 - k / n_it)
-                    opt.zero_grad()
-                    F.cross_entropy(net(xa[i]), ya[i]).backward()
-                    opt.step()
+                if not hidden:
+                    net = fit_logistic(xa, ya, k_, group[a])
+                else:
+                    net = torch.nn.Sequential(torch.nn.Linear(d, hidden), torch.nn.GELU(),
+                                              torch.nn.Linear(hidden, k_)).to(device)
+                    opt = torch.optim.AdamW(net.parameters(), lr=3e-3, weight_decay=0.1 if n_labels else 1e-3)
+                    for k in range(steps):
+                        i = torch.randint(len(xa), (min(4096, 4 * len(xa)),), device=device)
+                        opt.param_groups[0]["lr"] = 3e-3 * (1 - k / steps)
+                        opt.zero_grad()
+                        F.cross_entropy(net(xa[i]), ya[i]).backward()
+                        opt.step()
             with torch.no_grad():
                 p = cls[net(((x[b].float() - mu) / sd).to(device)).argmax(1).cpu()]
             acc.append(float((p == y[b]).float().mean()))

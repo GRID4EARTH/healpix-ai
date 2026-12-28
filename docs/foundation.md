@@ -162,22 +162,22 @@ years. These two numbers cannot be compared, but with many labels a network made
 
 ## Is one week enough to learn?
 
-No. A smaller model, 1.1 million parameters, learns from 1 to 4 September 2024 only: 16 maps. Its weights are chosen on the 5th, the 6th is skipped, and the 7th is the test.
+No. A smaller model, 1.1 million parameters, learns from 1 to 4 September 2024 only: 16 maps. Its weights are chosen on the 5th, the 6th is skipped, and the 7th is the test: three maps, the same for all the methods.
 It takes 3 minutes. The usual values still come from the twelve training years, since a week cannot give them.
 
 | 7 September 2024 | Linear, 4 days | Small model, 4 days | Linear, 12 years | **Model**, 12 years |
 |---|---:|---:|---:|---:|
-| A hole of 1600 km | 0.444 | 0.272 | 0.132 | **0.078** |
-| The map 6 hours later | 0.251 | 0.176 | 0.102 | **0.064** |
-| The wind | 0.529 | 0.315 | 0.169 | **0.096** |
-| The pressure | 0.199 | 0.070 | 0.021 | **0.015** |
-| The temperature | 0.671 | 0.469 | 0.357 | **0.237** |
-| The water vapour | 0.759 | 0.312 | 0.189 | **0.125** |
-| All the upper air, from the surface | 0.652 | 0.852 | 0.526 | **0.462** |
-| Three tokens in four, at random | 0.231 | 0.154 | 0.064 | **0.047** |
+| A hole of 1600 km | 0.444 | 0.272 | 0.136 | **0.078** |
+| The map 6 hours later | 0.251 | 0.176 | 0.108 | **0.064** |
+| The wind | 0.529 | 0.315 | 0.163 | **0.096** |
+| The pressure | 0.199 | 0.070 | 0.020 | **0.015** |
+| The temperature | 0.671 | 0.469 | 0.367 | **0.237** |
+| The water vapour | 0.759 | 0.312 | 0.193 | **0.125** |
+| All the upper air, from the surface | 0.652 | 0.852 | 0.531 | **0.462** |
+| Three tokens in four, at random | 0.231 | 0.154 | 0.066 | **0.047** |
 
 **With the same four days, the small network beats the linear method on seven questions out of eight. With twelve years, the linear method beats the small network on all of
-them.** For the next map, the small network does not even beat the map of 6 hours before, 0.169. Here the years count more than the network.
+them.** For the next map, the small network does no better than the map of 6 hours before: 0.176 against 0.180. Here the years count more than the network.
 
 The test is one day, very close to the days of the training, and there is one training: these numbers give an order of size, not a ranking to the second decimal.
 

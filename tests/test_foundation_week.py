@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from healpix_ai.foundation import data, references as ref, week, windows as win
-from healpix_ai.foundation.evaluate import model_errors
+from healpix_ai.foundation.evaluate import linear_errors, model_errors
 from healpix_ai.foundation.model import Config, MaskedModel
 
 TINY = dict(dim=32, depth=1, heads=2, decoder_dim=32, decoder_depth=1, decoder_heads=2)
@@ -44,6 +44,21 @@ def test_blind_model_does_not_see_the_date(made):
     a, b, c, d = (model_errors(net, v, 3, "m", k).table()["hole"]["m"]["wind"]
                   for v, k in ((x, (True, True)), (other, (True, True)), (x, (True, False)), (other, (True, False))))
     assert a != b and c == d
+
+
+def test_all_methods_are_scored_on_the_same_maps(made, monkeypatch):
+    w = made[2]
+    test, real = week.days(w, *week.DAYS["test"]), ref.Covariance
+    monkeypatch.setattr(week.ref, "Covariance", lambda x: real(x, 32, rings=[0]))
+    monkeypatch.setattr(week, "linear_errors", lambda *a, **k: linear_errors(*a, **k, only=("next map",), ridges=(0.1,)))
+    many = week.long_linear({"train": w, "valid": w}, test, every=9)
+    cov = real(w, 32, rings=[0])
+    whole, one = (linear_errors(cov, {"test": test}, n, only=("next map",), ridges=(0.1,))["test"].table() for n in (1, 3))
+    assert len(test.usable) == 3
+    week.same_maps(many, whole)
+    assert many["next map"]["persistence"] == pytest.approx(whole["next map"]["persistence"], rel=1e-5)
+    with pytest.raises(ValueError):                                  # the thinned test is a different one
+        week.same_maps(many, one)
 
 
 def test_scene_fills_the_sphere(made, monkeypatch):

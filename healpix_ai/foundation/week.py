@@ -42,6 +42,29 @@ def days(w: win.Windows, first: int, last: int) -> win.Windows:
     return out
 
 
+def thin(w: win.Windows, every: int) -> win.Windows:
+    """The same maps, one usable time in ``every``."""
+    out = copy.copy(w)
+    out.usable = w.usable[::every]
+    return out
+
+
+def long_linear(w: dict, test: win.Windows, every: int = 3) -> dict:
+    """The linear references of the training years on ``test``, all its times; ``every`` thins only the
+    validation years, which choose the ridges."""
+    sets = {"valid": thin(w["valid"], every), "test": test}
+    return choose({s: e.table() for s, e in linear_errors(ref.Covariance(w["train"]), sets).items()})["test"]
+
+
+def same_maps(*tables: dict) -> None:
+    """Methods can share a table only if they are scored on the same maps: the usual value must have the same error."""
+    for q, v in tables[0].items():
+        for t in tables[1:]:
+            for g, x in v["usual value"].items():
+                if not np.isclose(t[q]["usual value"][g], x, rtol=1e-3):
+                    raise ValueError(f"{q}, {g}: the methods are not scored on the same maps")
+
+
 def week(w: dict, net, steps: int, out: Path, every: int = 3) -> dict:
     part = {k: days(w["hk27"], *d) for k, d in DAYS.items()}
     test = {"choose": part["choose"], "test": part["test"]}
@@ -49,12 +72,15 @@ def week(w: dict, net, steps: int, out: Path, every: int = 3) -> dict:
     log = train(small, part["learn"], part["choose"], steps, path=out / "week_only.pt")
     small = MaskedModel.load(out / "week_only.pt", w["hk27"].device)
     few = choose({s: e.table() for s, e in linear_errors(ref.Covariance(part["learn"]), test, ridges=FEW).items()}, "choose")["test"]
-    many = choose({s: e.table() for s, e in linear_errors(ref.Covariance(w["train"]), {"valid": w["valid"], "test": part["test"]}, every).items()})["test"]
+    many = long_linear(w, part["test"], every)
+    same_maps(many, few)
     res = {q: dict(v) for q, v in many.items()}
     for q in res:
         res[q].update({f"{k}, week only": few[q][k] for k in KINDS if k in few[q]})
     for name, m in (("masked model", net), ("masked model, week only", small)):
-        for q, v in model_errors(m, part["test"], 1, name).table().items():
+        found = model_errors(m, part["test"], 1, name).table()
+        same_maps(many, found)
+        for q, v in found.items():
             res[q][name] = v[name]
     return {"test": res, "log": log}
 

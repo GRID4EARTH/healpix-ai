@@ -1001,74 +1001,74 @@
  },
  "week": {
   "hole": {
-   "persistence": 1.2308,
-   "usual value": 1.2308,
-   "same field": 0.169,
-   "all fields": 0.1325,
-   "same field, week only": 0.4438,
-   "all fields, week only": 0.5434,
+   "persistence": 1.2509,
+   "usual value": 1.2509,
+   "same field": 0.1698,
+   "all fields": 0.1358,
    "masked model": 0.078,
-   "masked model, week only": 0.2719
+   "masked model, week only": 0.2719,
+   "same field, week only": 0.4438,
+   "all fields, week only": 0.5434
   },
   "next map": {
-   "persistence": 0.1694,
-   "usual value": 1.2308,
-   "same field": 0.1138,
-   "all fields": 0.102,
-   "same field, week only": 0.2512,
-   "all fields, week only": 0.4124,
+   "persistence": 0.1802,
+   "usual value": 1.2509,
+   "same field": 0.1204,
+   "all fields": 0.1083,
    "masked model": 0.0644,
-   "masked model, week only": 0.1756
+   "masked model, week only": 0.1756,
+   "same field, week only": 0.2512,
+   "all fields, week only": 0.4124
   },
   "no wind": {
-   "persistence": 0.9378,
-   "usual value": 0.9378,
-   "all fields": 0.1686,
-   "all fields, week only": 0.5287,
+   "persistence": 0.9163,
+   "usual value": 0.9163,
+   "all fields": 0.1628,
    "masked model": 0.0961,
-   "masked model, week only": 0.3146
+   "masked model, week only": 0.3146,
+   "all fields, week only": 0.5287
   },
   "no pressure": {
-   "persistence": 0.9743,
-   "usual value": 0.9743,
-   "all fields": 0.0206,
-   "all fields, week only": 0.1993,
+   "persistence": 0.9629,
+   "usual value": 0.9629,
+   "all fields": 0.0196,
    "masked model": 0.0148,
-   "masked model, week only": 0.0698
+   "masked model, week only": 0.0698,
+   "all fields, week only": 0.1993
   },
   "no temperature": {
-   "persistence": 1.0096,
-   "usual value": 1.0096,
-   "all fields": 0.3565,
-   "all fields, week only": 0.6712,
+   "persistence": 1.1913,
+   "usual value": 1.1913,
+   "all fields": 0.3668,
    "masked model": 0.2372,
-   "masked model, week only": 0.4688
+   "masked model, week only": 0.4688,
+   "all fields, week only": 0.6712
   },
   "no moisture": {
-   "persistence": 1.273,
-   "usual value": 1.273,
-   "all fields": 0.1893,
-   "all fields, week only": 0.7592,
+   "persistence": 1.2724,
+   "usual value": 1.2724,
+   "all fields": 0.1926,
    "masked model": 0.1248,
-   "masked model, week only": 0.3119
+   "masked model, week only": 0.3119,
+   "all fields, week only": 0.7592
   },
   "surface only": {
-   "persistence": 1.3766,
-   "usual value": 1.3766,
-   "all fields": 0.5264,
-   "all fields, week only": 0.6522,
+   "persistence": 1.3831,
+   "usual value": 1.3831,
+   "all fields": 0.5309,
    "masked model": 0.4618,
-   "masked model, week only": 0.8518
+   "masked model, week only": 0.8518,
+   "all fields, week only": 0.6522
   },
   "random": {
-   "persistence": 0.9456,
-   "usual value": 1.2348,
-   "same field": 0.0868,
-   "all fields": 0.064,
-   "same field, week only": 0.2307,
-   "all fields, week only": 0.3755,
+   "persistence": 0.963,
+   "usual value": 1.2516,
+   "same field": 0.0894,
+   "all fields": 0.0657,
    "masked model": 0.0471,
-   "masked model, week only": 0.1536
+   "masked model, week only": 0.1536,
+   "same field, week only": 0.2307,
+   "all fields, week only": 0.3755
   }
  },
  "without the cell or the date": {

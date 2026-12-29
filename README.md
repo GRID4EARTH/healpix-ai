@@ -37,9 +37,9 @@ a simple method does as well.
 | [Sea temperature under the clouds](docs/tutorials/unet.md) | U-Net | error in °C | **0.391** | 0.404, optimal interpolation |
 | [Pressure five days ahead](docs/tutorials/latent_forecast.md) | LSTM | error in hPa | **4.82** | 6.34, linear regression |
 | [Sea-surface temperature three months ahead](docs/sst_forecast.md) | latent forecast | error in °C | **0.636** | 0.683, linear inverse model |
-| [ERA5: fill a hole of 1600 km](docs/foundation.md) | masked model | error, 1 = usual weather | **0.069** | 0.118, best linear method |
-| [ERA5: the rain, from 100 labelled maps](docs/foundation.md) | masked model | error, 1 = usual rain | **0.227** | 0.272, ResNet |
-| [ERA5: the tropical storms, from 100 labelled maps](docs/foundation.md) | masked model, only the head trained | F1 score, higher is better | **0.843** | 0.737, maxima of the curl |
+| [ERA5: fill a hole of 1600 km](docs/foundation.md) | foundation model | error, 1 = usual weather | **0.069** | 0.118, best linear method |
+| [ERA5: the rain, from 100 labelled maps](docs/foundation.md) | foundation model | error, 1 = usual rain | **0.227** | 0.272, ResNet |
+| [ERA5: the tropical storms, from 100 labelled maps](docs/foundation.md) | foundation model, only the head trained | F1 score, higher is better | **0.843** | 0.737, maxima of the curl |
 | [Sentinel-2: find the same place in another season](docs/embedding.md) | embedder | found, higher is better | **44 %** | 3 %, band statistics |
 | [Sentinel-2: read the crop from two dates](docs/embedding.md) | embedder | right, higher is better | 89.0 % | **89.6 %**, band statistics |
 
@@ -68,7 +68,7 @@ out = net(maps)                           # one value per cell, same shape
 
 * [Sea-surface temperature, months ahead](docs/sst_forecast.md): ERA5, against persistence and a
   linear inverse model.
-* [A masked model of the weather](docs/foundation.md): a small foundation model trained on ERA5 without
+* [A foundation model for ERA5](docs/foundation.md): a small masked model of the weather, trained without
   labels, then used for the rain and the storms with few examples.
 * [An embedder for Sentinel-2](docs/embedding.md#the-result-on-sentinel-2): trained without labels on four seasons, tested on
   the land cover and on the crops.

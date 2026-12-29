@@ -1,10 +1,10 @@
-# A masked model of the weather
+# A foundation model for ERA5
 
 A network that has learned to fill in hidden parts of weather maps knows something about the weather. Is this
 knowledge useful for another task, with few examples? This page trains such a model on ERA5, without labels,
 and measures it on two tasks: the rain, and the tropical storms.
 
-It is a demonstration of the method that is called a *foundation model* when it is done with far more data. This one has
+It is a small demonstration: the large foundation models use the same method with far more data. This one is a *masked model*, it has
 7.9 million parameters, cells of 100 and 410 km, and one training of two hours. It does not forecast.
 
 :::{admonition} At a glance

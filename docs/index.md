@@ -54,6 +54,23 @@ own embedder.
 
 Start with the U-Net: it is the shortest.
 
+## The results
+
+One line per question, on years or regions that the training has not seen. Each page gives all the scores, and says where
+a simple method does as well.
+
+| Question | Method | Score | Its result | Compared with |
+|---|---|---|---:|---|
+| [Find the tropical storms, each map alone](tutorials/resnet.md) | ResNet | F1 score, higher is better | **0.89** | 0.76, maxima of the curl |
+| [Sea temperature under the clouds](tutorials/unet.md) | U-Net | error in °C | **0.391** | 0.404, optimal interpolation |
+| [Pressure five days ahead](tutorials/latent_forecast.md) | LSTM | error in hPa | **4.82** | 6.34, linear regression |
+| [Sea-surface temperature three months ahead](sst_forecast.md) | latent forecast | error in °C | **0.636** | 0.683, linear inverse model |
+| [ERA5: fill a hole of 1600 km](foundation.md) | masked model | error, 1 = usual weather | **0.069** | 0.118, best linear method |
+| [ERA5: the rain, from 100 labelled maps](foundation.md) | masked model | error, 1 = usual rain | **0.227** | 0.272, ResNet |
+| [ERA5: the tropical storms, from 100 labelled maps](foundation.md) | masked model, only the head trained | F1 score, higher is better | **0.843** | 0.737, maxima of the curl |
+| [Sentinel-2: find the same place in another season](embedding.md) | embedder | found, higher is better | **44 %** | 3 %, band statistics |
+| [Sentinel-2: read the crop from two dates](embedding.md) | embedder | right, higher is better | 89.0 % | **89.6 %**, band statistics |
+
 ## Real cases
 
 ::::{grid} 1 2 2 2
@@ -75,6 +92,14 @@ A small foundation model trained on ERA5 without labels, then used for the rain 
 examples: where it helps, and where a simple method does as well.
 :::
 
+:::{grid-item-card} An embedder for Sentinel-2
+:link: embedding
+:link-type: doc
+
+Trained without labels on four seasons, tested on the land cover and on the crops: it finds a place again, and does
+not read the classes better than the band statistics.
+:::
+
 :::{grid-item-card} hpx-unet, the fast trainer
 :link: hpx_unet
 :link-type: doc
@@ -83,8 +108,7 @@ U-Nets trained on one GPU by a Rust and CUDA program, without Python, for when t
 :::
 ::::
 
-The Sentinel-2 embedder is the worked example of [Train your own embedder](embedding.md). The code is
-ready; no training result is published yet. The code of a study of the gauge convolution against other
+The code of a study of the gauge convolution against other
 operators is in [`papers/gauge_equiv`](../papers/gauge_equiv/README.md).
 
 For the signature of any function, see the [API reference](api/index.md).

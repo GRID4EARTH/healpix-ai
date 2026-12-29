@@ -65,9 +65,9 @@ a simple method does as well.
 | [Sea temperature under the clouds](tutorials/unet.md) | U-Net | error in °C | **0.391** | 0.404, optimal interpolation |
 | [Pressure five days ahead](tutorials/latent_forecast.md) | LSTM | error in hPa | **4.82** | 6.34, linear regression |
 | [Sea-surface temperature three months ahead](sst_forecast.md) | latent forecast | error in °C | **0.636** | 0.683, linear inverse model |
-| [ERA5: fill a hole of 1600 km](foundation.md) | masked model | error, 1 = usual weather | **0.069** | 0.118, best linear method |
-| [ERA5: the rain, from 100 labelled maps](foundation.md) | masked model | error, 1 = usual rain | **0.227** | 0.272, ResNet |
-| [ERA5: the tropical storms, from 100 labelled maps](foundation.md) | masked model, only the head trained | F1 score, higher is better | **0.843** | 0.737, maxima of the curl |
+| [ERA5: fill a hole of 1600 km](foundation.md) | foundation model | error, 1 = usual weather | **0.069** | 0.118, best linear method |
+| [ERA5: the rain, from 100 labelled maps](foundation.md) | foundation model | error, 1 = usual rain | **0.227** | 0.272, ResNet |
+| [ERA5: the tropical storms, from 100 labelled maps](foundation.md) | foundation model, only the head trained | F1 score, higher is better | **0.843** | 0.737, maxima of the curl |
 | [Sentinel-2: find the same place in another season](embedding.md) | embedder | found, higher is better | **44 %** | 3 %, band statistics |
 | [Sentinel-2: read the crop from two dates](embedding.md) | embedder | right, higher is better | 89.0 % | **89.6 %**, band statistics |
 
@@ -84,11 +84,11 @@ The latent forecast on ERA5, against persistence and a linear inverse model: wha
 does not yet.
 :::
 
-:::{grid-item-card} A masked model of the weather
+:::{grid-item-card} A foundation model for ERA5
 :link: foundation
 :link-type: doc
 
-A small foundation model trained on ERA5 without labels, then used for the rain and the storms with few
+A small masked model of the weather, trained without labels, then used for the rain and the storms with few
 examples: where it helps, and where a simple method does as well.
 :::
 
@@ -139,7 +139,7 @@ caption: Real cases
 hidden: true
 ---
 Sea-surface temperature <sst_forecast>
-Masked model of the weather <foundation>
+Foundation model for ERA5 <foundation>
 hpx-unet <hpx_unet>
 ```
 

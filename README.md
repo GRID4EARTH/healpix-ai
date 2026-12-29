@@ -80,7 +80,7 @@ out = net(maps)                           # one value per cell, same shape
 
 ## Documentation
 
-The pages of `docs/` can be read on GitHub. To build them as a site, with the API reference:
+The site, with the API reference: <https://grid4earth.eu/healpix-ai/>. To build it yourself:
 
 ```bash
 pip install -e ".[docs]"

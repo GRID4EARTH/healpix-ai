@@ -47,7 +47,7 @@ documented by [healpix-analyse](https://grid4earth.eu/healpix-analyse/).
    healpix_ai.embedding.export.write_zarr
 ```
 
-## Masked model of the weather
+## Foundation model for ERA5
 
 ```{eval-rst}
 .. autoapisummary::

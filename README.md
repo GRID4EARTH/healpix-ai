@@ -26,6 +26,23 @@ python -m healpix_ai.tutorials.resnet
 New to HEALPix? Start with [the essentials](docs/start/basics.md). Not sure which network you need? See
 [which network for which problem](docs/tutorials/index.md).
 
+## The results
+
+One line per question, on years or regions that the training has not seen. Each page gives all the scores, and says where
+a simple method does as well.
+
+| Question | Method | Score | Its result | Compared with |
+|---|---|---|---:|---|
+| [Find the tropical storms, each map alone](docs/tutorials/resnet.md) | ResNet | F1 score, higher is better | **0.89** | 0.76, maxima of the curl |
+| [Sea temperature under the clouds](docs/tutorials/unet.md) | U-Net | error in °C | **0.391** | 0.404, optimal interpolation |
+| [Pressure five days ahead](docs/tutorials/latent_forecast.md) | LSTM | error in hPa | **4.82** | 6.34, linear regression |
+| [Sea-surface temperature three months ahead](docs/sst_forecast.md) | latent forecast | error in °C | **0.636** | 0.683, linear inverse model |
+| [ERA5: fill a hole of 1600 km](docs/foundation.md) | masked model | error, 1 = usual weather | **0.069** | 0.118, best linear method |
+| [ERA5: the rain, from 100 labelled maps](docs/foundation.md) | masked model | error, 1 = usual rain | **0.227** | 0.272, ResNet |
+| [ERA5: the tropical storms, from 100 labelled maps](docs/foundation.md) | masked model, only the head trained | F1 score, higher is better | **0.843** | 0.737, maxima of the curl |
+| [Sentinel-2: find the same place in another season](docs/embedding.md) | embedder | found, higher is better | **44 %** | 3 %, band statistics |
+| [Sentinel-2: read the crop from two dates](docs/embedding.md) | embedder | right, higher is better | 89.0 % | **89.6 %**, band statistics |
+
 ## Install
 
 ```bash
@@ -53,6 +70,8 @@ out = net(maps)                           # one value per cell, same shape
   linear inverse model.
 * [A masked model of the weather](docs/foundation.md): a small foundation model trained on ERA5 without
   labels, then used for the rain and the storms with few examples.
+* [An embedder for Sentinel-2](docs/embedding.md#the-result-on-sentinel-2): trained without labels on four seasons, tested on
+  the land cover and on the crops.
 * [`rust/hpx-unet`](rust/hpx-unet/README.md): trains the U-Nets of the parameter-efficiency study
   (HEALPix gauge convolution, GCN, GAT, flat and the EGU26 oriented GNN) on one GPU without Python,
   1.3× to 16× faster than the PyTorch loop, with a float64 equivalence check against the PyTorch
